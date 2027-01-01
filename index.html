@@ -274,6 +274,13 @@
     .seg-ifr{ background:var(--ifr); }
     .seg-lifr{ background:var(--lifr); }
     .seg-unk{ background:var(--unk); }
+    .maps{
+      display:grid;
+      grid-template-rows:minmax(0, 2fr) minmax(0, 1fr);
+      min-height:0;
+      gap:12px;
+    }
+    .aircraft{padding:0;}
   </style>
 </head>
 
@@ -282,7 +289,7 @@
     <header>
       <div>
         <div class="title">KFOE — Forbes Field</div>
-        <div class="subtitle">METAR/TAF + Radar (Windy) • Auto-refresh</div>
+        <div class="subtitle">METAR/TAF + Radar (Windy) + Aircraft • Auto-refresh</div>
       </div>
       <div class="subtitle" id="clock"></div>
     </header>
@@ -354,10 +361,14 @@
         </div>
       </div>
 
-      <!-- RIGHT 2/3: Windy -->
-      <div class="card">
-        <h2>Radar / Weather Map (Windy embed)</h2>
-        <iframe id="windyRadar" title="Windy Radar"></iframe>
+      <div class="maps">
+        <div class="card">
+          <h2>Radar / Weather Map (Windy embed)</h2>
+          <iframe id="windyRadar" title="Windy Radar"></iframe>
+        </div>
+        <div class="card aircraft">
+          <iframe title="Aircraft up now" src="./aircraft.html"></iframe>
+        </div>
       </div>
     </div>
   </div>
@@ -833,3 +844,4 @@ window.addEventListener("DOMContentLoaded", init);
 </script>
 </body>
 </html>
+
