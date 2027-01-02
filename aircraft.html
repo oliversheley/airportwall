@@ -63,13 +63,13 @@
     stroke-width: 4;
   }
 
-  @media (min-aspect-ratio: 2/1) {
+  @media (min-aspect-ratio: 1.45/1) {
     body {
       grid-template-columns: 48% 1fr;
       grid-template-rows: 1fr 1fr auto;
       gap: 3vmin 5vmin;
       padding: 5vmin;
-      font-size: clamp(11px, 6.2vmin, 32px);
+      font-size: clamp(11px, 4.6vmin, 32px);
     }
     svg {
       grid-column: 1;
@@ -90,17 +90,37 @@
       justify-content: center;
     }
   }
-  body{font-family:system-ui,sans-serif}
-  b{text-transform:uppercase;letter-spacing:.09em}
-  small{display:inline-block;margin-top:.6em}
-  section,strong{font-family:ui-monospace,monospace}
-  section span{color:#85efca;font-weight:600}
-  footer a{text-underline-offset:3px}
-  @media(max-aspect-ratio:2/1){body{font-size:clamp(12px,3.6vmin,18px)}}
+  body {
+    font-family: system-ui, sans-serif;
+  }
+  b {
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+  }
+  small {
+    display: inline-block;
+    margin-top: 0.6em;
+  }
+  section,
+  strong {
+    font-family: ui-monospace, monospace;
+  }
+  section span {
+    color: #85efca;
+    font-weight: 600;
+  }
+  footer a {
+    text-underline-offset: 3px;
+  }
+  @media (max-aspect-ratio: 1.45/1) {
+    body {
+      font-size: clamp(12px, 3.6vmin, 18px);
+    }
+  }
 </style>
 <header>
   <div>
-    <b>Aircraft up now</b><br /><small>E-4 · E-6 · B-1 · B-2 · B-52</small>
+    <b>Aircraft up now</b><br /><small id="typesUp">Public positions</small>
   </div>
   <strong id="count">—</strong>
 </header>
@@ -136,6 +156,9 @@
     const rows = tracks.filter((r) => now - r.time < 360000);
     const ok = stamp && age < 360;
     count.textContent = ok ? rows.length : "—";
+    typesUp.textContent = Object.values(types)
+      .map((t) => t + (ok ? " ×" + rows.filter((r) => r.t === t).length : ""))
+      .join("  ·  ");
     statusLine.textContent = ok
       ? (failed ? "RETRY · " : "AS OF ") +
         new Date(stamp).toISOString().slice(11, 16) +
@@ -147,7 +170,7 @@
       ? rows
           .map(
             ({ x, y, t, dir }, i) =>
-              `<g transform="translate(${x} ${y})">${dir === null ? '<circle r="7" fill="#79ffad"/>' : `<path transform="rotate(${dir})" fill="#79ffad" stroke="#00150b" d="M0 -12L8 9 0 5 -8 9Z"/>`}<text x="${x > 580 ? -65 : 12}" y="${y < 30 ? 24 : -6}">${t}</text></g>`,
+              `<g transform="translate(${x} ${y})">${dir === null ? '<circle r="7" fill="#79ffad"/>' : `<path transform="rotate(${dir})" fill="#79ffad" stroke="#00150b" d="M0 -17Q3 -16 3 -5L16 4V7L3 3L2 11L7 14V16L0 14L-7 16V14L-2 11L-3 3L-16 7V4L-3 -5Q-3 -16 0 -17Z"/>`}<text x="${x > 580 ? -65 : 12}" y="${y < 30 ? 24 : -6}">${t}</text></g>`,
           )
           .join("")
       : "";
