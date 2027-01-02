@@ -8,52 +8,26 @@
   }
   body {
     margin: 0;
-    background: #111823;
-    color: #e8eef6;
-    font:
-      clamp(11px, 3.8vmin, 28px) ui-monospace,
-      monospace;
-    height: 100dvh;
+    background: #101c29;
+    color: #e6f1fa;
     display: grid;
-    grid-template-rows: auto 1fr auto auto;
+    grid-template-columns: minmax(0, 1fr) 27%;
+    height: 100dvh;
+    gap: 3vmin;
     padding: 3vmin;
-    gap: 2vmin;
-  }
-  header,
-  footer,
-  section {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1em;
-  }
-  b {
-    letter-spacing: 0.12em;
-  }
-  small,
-  footer,
-  a {
-    color: #a1bacf;
-  }
-  strong {
-    font-size: 2.4em;
-    color: #70e4b4;
+    font:
+      clamp(11px, 4.4vmin, 30px)/1.2 system-ui,
+      sans-serif;
+    font-variant-numeric: tabular-nums;
   }
   svg {
-    height: 100%;
     width: 100%;
+    height: 100%;
+    min-width: 0;
     min-height: 0;
     background: radial-gradient(#173447, #091520);
     border: 1px solid #284355;
-    border-radius: 8px;
-  }
-  footer {
-    font-size: 0.79em;
-  }
-  section {
-    min-height: 2em;
-    flex-wrap: wrap;
-    gap: 0.4em;
+    border-radius: 2vmin;
   }
   text {
     fill: white;
@@ -62,68 +36,72 @@
     stroke: #03100b;
     stroke-width: 4;
   }
-
-  @media (min-aspect-ratio: 1.45/1) {
-    body {
-      grid-template-columns: 48% 1fr;
-      grid-template-rows: 1fr 1fr auto;
-      gap: 3vmin 5vmin;
-      padding: 5vmin;
-      font-size: clamp(11px, 4.6vmin, 32px);
-    }
-    svg {
-      grid-column: 1;
-      grid-row: 1/4;
-    }
-    header,
-    section,
-    footer {
-      grid-column: 2;
-    }
-    header {
-      border-bottom: 1px solid #284355;
-      padding-bottom: 2vmin;
-    }
-    section {
-      flex-direction: column;
-      align-items: start;
-      justify-content: center;
-    }
+  aside {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-evenly;
+    gap: 1.4vmin;
   }
-  body {
-    font-family: system-ui, sans-serif;
-  }
-  b {
+  header {
+    font-size: 0.94em;
+    font-weight: 700;
+    letter-spacing: 0.07em;
     text-transform: uppercase;
-    letter-spacing: 0.09em;
+    color: #c1d2e3;
   }
-  small {
-    display: inline-block;
-    margin-top: 0.6em;
-  }
-  section,
-  strong {
-    font-family: ui-monospace, monospace;
-  }
-  section span {
-    color: #85efca;
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid #304555;
+    padding-top: 1.8vmin;
+    font-size: 1.33em;
     font-weight: 600;
   }
-  footer a {
-    text-underline-offset: 3px;
+  strong {
+    color: #79ffca;
+    font: bold 1.5em monospace;
   }
-  @media (max-aspect-ratio: 1.45/1) {
+  #count {
+    font-size: 1.1em;
+    color: inherit;
+  }
+  section,
+  footer {
+    display: grid;
+    gap: 0.35em;
+    color: #a8c4d8;
+    font-size: 0.88em;
+  }
+  section {
+    min-height: 2.6em;
+    color: #92edcf;
+  }
+  a {
+    color: inherit;
+  }
+  @media (max-aspect-ratio: 1.35/1) {
     body {
-      font-size: clamp(12px, 3.6vmin, 18px);
+      grid-template-columns: 1fr;
+      grid-template-rows: minmax(0, 1fr) auto;
+      gap: 2vmin;
+      font-size: clamp(11px, 3.5vmin, 20px);
+    }
+    aside {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+      column-gap: 1em;
+    }
+    header {
+      grid-column: 1/-1;
+    }
+    .row {
+      padding: 0;
+      font-size: 1.1em;
     }
   }
 </style>
-<header>
-  <div>
-    <b>Aircraft up now</b><br /><small id="typesUp">Public positions</small>
-  </div>
-  <strong id="count">—</strong>
-</header>
 <svg
   viewBox="0 0 660 390"
   aria-label="Last reported positions in the displayed area"
@@ -138,15 +116,20 @@
   <text x="342" y="180" style="fill: #ffc467">KFOE</text>
   <g id="marks"></g>
 </svg>
-<section id="info">Connecting…</section>
-<footer>
-  <a target="_blank" rel="noopener" href="https://www.adsb.lol/">ADSB.lol</a
-  ><a target="_blank" href="https://opendatacommons.org/licenses/odbl/1-0/"
-    >ODbL</a
-  ><span id="statusLine">PUBLIC TRACKS</span>
-</footer>
+<aside>
+  <header>Aircraft up now · <strong id="count">—</strong></header>
+  <div class="row">E-4 <strong id="e4">—</strong></div>
+  <div class="row">E-6 <strong id="e6">—</strong></div>
+  <section id="info">Connecting…</section>
+  <footer>
+    <a target="_blank" rel="noopener" href="https://www.adsb.lol/">ADSB.lol</a
+    ><a target="_blank" href="https://opendatacommons.org/licenses/odbl/1-0/"
+      >ODbL</a
+    ><span id="statusLine">PUBLIC TRACKS</span>
+  </footer>
+</aside>
 <script>
-  const types = { E4: "E-4", E6: "E-6", B1: "B-1", B2: "B-2", B52: "B-52" };
+  const types = { E4: "E-4", E6: "E-6" };
   let tracks = [],
     stamp = 0,
     failed = false;
@@ -156,9 +139,10 @@
     const rows = tracks.filter((r) => now - r.time < 360000);
     const ok = stamp && age < 360;
     count.textContent = ok ? rows.length : "—";
-    typesUp.textContent = Object.values(types)
-      .map((t) => t + (ok ? " ×" + rows.filter((r) => r.t === t).length : ""))
-      .join("  ·  ");
+    for (const id of ["e4", "e6"])
+      document.getElementById(id).textContent = ok
+        ? rows.filter((r) => r.t === types[id.toUpperCase()]).length
+        : "—";
     statusLine.textContent = ok
       ? (failed ? "RETRY · " : "AS OF ") +
         new Date(stamp).toISOString().slice(11, 16) +
@@ -180,7 +164,7 @@
         ? failed || stamp
           ? "Feed unavailable · retrying"
           : "Connecting…"
-        : "No recent matching positions";
+        : "No recent positions";
       return;
     }
     const start = (Math.floor(now / 6000) * 2) % rows.length;
