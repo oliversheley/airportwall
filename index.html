@@ -431,63 +431,48 @@
       }
       .signals {
         display: flex;
-        gap: 0.65em;
-        font-size: 0.84em;
-        letter-spacing: 0.045em;
-        font-weight: 700;
-      }
-      .signals div {
-        display: flex;
-        align-items: center;
         justify-content: center;
-        gap: 0.62em;
-        border-radius: 0.5em;
-        padding: 0.72em 0.88em;
-        color: #b7c9da;
-        background: #111e2b;
-        border: 1px solid #35485a;
-        white-space: nowrap;
+        gap: .8em;
+        font: 800 .91em/1.04 Arial, sans-serif;
+        letter-spacing: .055em;
+        text-align: center;
       }
-      .signals div::before {
-        content: "";
-        width: 0.78em;
-        height: 0.78em;
-        background: #425569;
-        border-radius: 50%;
+      .signals .bezel {
+        padding: .32em;
+        background: linear-gradient(#56606a, #242b34 15%, #11171e 85%, #39434e);
+        border-radius: .32em;
+        box-shadow: 0 0 0 1px #020509, 0 .13em .26em #0009;
       }
-      .signals strong {
-        font-size: 0.89em;
+      .bezel span {
+        display: grid;
+        place-content: center;
+        width: 9.7em;
+        height: 2.83em;
+        color: #a2adb3;
+        background: linear-gradient(170deg, #35404a, #20262d 68%);
+        border-radius: .16em;
+        transform: translateY(-.09em);
+        box-shadow: 0 0 0 .12em #05080b, 0 .19em 0 .04em #090c10,
+          inset 0 .10em .08em #ffffff38, inset 0 -.1em .1em #0006;
+        text-shadow: 0 1px 1px #05090e;
       }
-      .signals[data-state="ON"] div {
-        background: #ffbd4a;
-        color: #221704;
-        border-color: #ffda94;
-        box-shadow: 0 0 12px #ffb33838;
+      .signals[data-state="ON"] .bezel span {
+        transform: translateY(.07em);
+        background: radial-gradient(ellipse at 50% 47%, #fff4b0, #ffcb55 63%, #ff9e1c);
+        color: #241706;
+        text-shadow: 0 0 .08em #fcba48;
+        box-shadow: 0 0 0 .12em #0a0805, inset 0 .14em .22em #633000aa,
+          inset 0 0 .38em #af500070, 0 0 .82em #ffaf364d;
       }
-      .signals[data-state="ON"] div::before {
-        background: #422900;
-        box-shadow: 0 0 0 2px #ffe3a0;
+      .signals[data-state="CHECK"] .bezel span {
+        outline: 1px dashed var(--warn);
+        outline-offset: -.16em;
       }
-      .signals[data-state="CHECK"] div {
-        color: #ffd17d;
-        border-color: #ac8541;
+      @media (prefers-reduced-motion: no-preference) {
+        .bezel span { transition: transform 100ms, box-shadow 120ms; }
       }
       @media (max-width: 1050px), (max-aspect-ratio: 6/5), (max-height: 630px) {
-        .signals {
-          order: 3;
-          width: 100%;
-          font-size: clamp(9px, 2.55vw, 14px);
-        }
-        .signals div {
-          flex: 1;
-          padding: 0.75em 0.3em;
-          gap: 0.4em;
-        }
-      }
-      @media (max-width: 345px) {
-        .signals {
-          flex-direction: column;
-        }
+        .signals { order: 3; width: 100%; font-size: clamp(11px, 3.3vw, 15px); }
       }
     </style>
   </head>
@@ -504,8 +489,8 @@
           id="signals"
           title="KFOE METAR below 40°F · October through May · Central time"
         >
-          <div>DE-ICE CREW CHIEF <strong>—</strong></div>
-          <div>HANGER LINE 2 <strong>—</strong></div>
+          <div class="bezel"><span>DE-ICE<br>CREW CHIEF</span></div>
+          <div class="bezel"><span>HANGER<br>LINE 2</span></div>
         </div>
         <div class="clocks">
           <small id="date"></small><strong id="local"></strong><b id="zulu"></b>
@@ -662,7 +647,8 @@
         const el = $("signals");
         if (el.dataset.state === state) return;
         el.dataset.state = state;
-        el.querySelectorAll("strong").forEach((n) => (n.textContent = state));
+        const description = { ON: "illuminated", OFF: "dimmed", CHECK: "temperature unavailable or stale" };
+        el.setAttribute("aria-label", "De-ice crew chief and Hanger Line 2: " + description[state]);
       }
       function drawObs() {
         updateSignals();
@@ -686,6 +672,10 @@
         if (!old && Date.now() < changeUntil) {
           $("age").className = "warn";
           $("age").textContent += " · Category changed";
+        }
+        if ($("signals").dataset.state === "CHECK") {
+          $("age").className = "warn";
+          $("age").textContent += " · Check temperature";
         }
         const alt =
           m.rawOb?.match(/\bA(\d{4})\b/)?.[1] / 100 ||
@@ -1145,7 +1135,7 @@
       setInterval(daylight, 60000);
       setup();
       // Reload the wall only after the public page version changes.
-      const version = "airportwall-v2.0.2";
+      const version = "airportwall-v2.0.3";
       setInterval(async () => {
         try {
           const r = await fetch(location.href, { cache: "no-store" });
