@@ -1,897 +1,981 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>KFOE Field Conditions & Weather</title>
-
-  <style>
-    :root{
-      --bg:#0b0f14;
-      --card:#111823;
-      --text:#e8eef6;
-      --muted:#9fb0c3;
-      --accent:#57a6ff;
-
-      --vfr:#2bdc4f;
-      --mvfr:#4aa3ff;
-      --ifr:#ff4d4d;     /* RED */
-      --lifr:#c84dff;    /* MAGENTA */
-      --unk:#6f7d8f;
-
-      --age:#ff9a3d;
-      --divider:rgba(255,255,255,0.08);
-    }
-
-    *{ box-sizing:border-box; }
-    html, body{ height:100%; overflow:hidden; }
-    body{
-      margin:0;
-      font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
-      background:var(--bg);
-      color:var(--text);
-    }
-
-    .wrap{
-      height:100vh;
-      display:grid;
-      grid-template-rows:auto 1fr;
-      gap:12px;
-      padding:16px;
-      min-height:0;
-    }
-
-    header{
-      display:flex;
-      align-items:baseline;
-      justify-content:space-between;
-      gap:16px;
-    }
-
-    .title{
-      font-size:clamp(22px, 1.8vw, 30px);
-      font-weight:800;
-      letter-spacing:0.2px;
-    }
-    .subtitle{
-      color:var(--muted);
-      font-size:clamp(12px, 0.9vw, 14px);
-      margin-top:2px;
-    }
-
-    /* ===== Layout: left 1/3 (metar+taf), right 2/3 (windy) ===== */
-    .main{
-      height:100%;
-      min-height:0;
-      display:grid;
-      grid-template-columns: 1fr 2fr; /* 1/3 : 2/3 */
-      gap:12px;
-    }
-
-    .left{
-      min-height:0;
-      display:grid;
-      grid-template-rows: 1.05fr 0.95fr;
-      gap:12px;
-    }
-
-    .card{
-      background:var(--card);
-      border:1px solid rgba(255,255,255,0.06);
-      border-radius:16px;
-      padding:14px;
-      overflow:hidden;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.25);
-      min-height:0;
-      display:flex;
-      flex-direction:column;
-    }
-
-    .card h2{
-      margin:0 0 10px 0;
-      font-size:clamp(14px, 1vw, 16px);
-      color:var(--muted);
-      font-weight:700;
-      letter-spacing:0.3px;
-      flex:0 0 auto;
-    }
-
-    iframe{
-      width:100%;
-      flex:1;
-      min-height:0;
-      border:0;
-      border-radius:12px;
-      background:#000;
-    }
-
-    .small{ color:var(--muted); font-size:12px; }
-    .accent{ color:var(--accent); font-weight:800; }
-    .mono{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; }
-
-    .cat-vfr{ color:var(--vfr); }
-    .cat-mvfr{ color:var(--mvfr); }
-    .cat-ifr{ color:var(--ifr); }
-    .cat-lifr{ color:var(--lifr); }
-    .cat-unk{ color:#d7e3f3; }
-    .error{ color:#ff6b6b; font-weight:900; }
-
-    /* hazard highlight (RED) */
-    .haz-red{
-      color: var(--ifr);
-      font-weight: 1000;
-    }
-
-    /* ===== METAR ===== */
-    .metarTop{
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      padding:10px 12px;
-      border-radius:14px;
-      background:rgba(255,255,255,0.03);
-      border:1px solid rgba(255,255,255,0.06);
-      margin-bottom:10px;
-      flex:0 0 auto;
-    }
-    .catBadge{
-      display:flex;
-      align-items:center;
-      gap:10px;
-      font-weight:900;
-      font-size:clamp(18px, 1.55vw, 24px);
-      letter-spacing:0.4px;
-    }
-    .dot{
-      width:22px;
-      height:22px;
-      border-radius:999px;
-      box-shadow: 0 0 0 3px rgba(255,255,255,0.06) inset;
-    }
-    .ageBadge{
-      font-weight:900;
-      font-size:clamp(16px, 1.35vw, 22px);
-      color:var(--age);
-      white-space:nowrap;
-    }
-
-    .metarRaw{
-      font-size:clamp(12px, 0.95vw, 15px);
-      font-weight:900;
-      padding:10px 12px;
-      border-radius:14px;
-      background:rgba(255,255,255,0.02);
-      border:1px solid rgba(255,255,255,0.06);
-      margin-bottom:10px;
-      line-height:1.25;
-      white-space:pre-wrap;
-      word-break:break-word;
-      flex:0 0 auto;
-    }
-
-    .kvTable{
-      border-radius:16px;
-      background:rgba(255,255,255,0.02);
-      border:1px solid rgba(255,255,255,0.06);
-      overflow:hidden;
-      flex:1 1 auto;
-      min-height:0;
-      display:flex;
-      flex-direction:column;
-    }
-
-    .kvRow{
-      display:grid;
-      grid-template-columns: 1fr 1fr;
-      gap:10px;
-      padding:clamp(6px, 0.7vh, 10px) 12px;
-      border-top:1px solid var(--divider);
-      align-items:center;
-      flex: 1 0 auto;
-      min-height:0;
-    }
-    .kvRow:first-child{ border-top:none; }
-
-    .kvLabel{
-      color:rgba(255,255,255,0.92);
-      font-size:clamp(12px, 0.9vw, 15px);
-      font-weight:800;
-      text-align:center;
-      line-height:1.1;
-    }
-    .kvValue{
-      color:var(--mvfr);
-      font-size:clamp(12px, 0.95vw, 16px);
-      font-weight:900;
-      text-align:center;
-      letter-spacing:0.2px;
-      line-height:1.1;
-      white-space:nowrap;
-    }
-
-    .obsLine{
-      margin-top:8px;
-      flex:0 0 auto;
-      font-size:12px;
-      color:var(--muted);
-    }
-
-    /* ===== TAF ===== */
-    .tafHeader{ flex:0 0 auto; }
-
-    .tafBlock{
-      flex:1 1 auto;
-      min-height:0;
-      white-space:pre-wrap;
-      word-break:break-word;
-      font-size:clamp(12px, 0.95vw, 14px);
-      line-height:1.35;
-      overflow:hidden;
-      padding-top:2px;
-
-      -webkit-mask-image: linear-gradient(to bottom, #000 90%, transparent);
-      mask-image: linear-gradient(to bottom, #000 90%, transparent);
-    }
-    .tafLine{ display:block; padding:2px 0; }
-
-    /* ===== TAF timeline bar (8 x 3-hour blocks) ===== */
-    .tafBarWrap{
-      flex:0 0 auto;
-      margin-top:10px;
-    }
-    .tafBarLabel{
-      display:flex;
-      justify-content:space-between;
-      align-items:center;
-      gap:10px;
-      font-size:12px;
-      color:var(--muted);
-      margin-bottom:6px;
-      white-space:nowrap;
-      overflow:hidden;
-      text-overflow:ellipsis;
-    }
-    .tafBar{
-      position:relative;
-      height:14px;
-      border-radius:10px;
-      overflow:hidden;
-      border:1px solid rgba(255,255,255,0.10);
-      background:rgba(255,255,255,0.04);
-      display:flex;
-      gap:6px;
-      padding:2px;
-    }
-    .tafSeg{
-      height:100%;
-      border-radius:8px;
-      min-width:0;
-      flex: 1 1 0;
-      opacity:0.95;
-    }
-    .seg-vfr{ background:var(--vfr); }
-    .seg-mvfr{ background:var(--mvfr); }
-    .seg-ifr{ background:var(--ifr); }
-    .seg-lifr{ background:var(--lifr); }
-    .seg-unk{ background:var(--unk); }
-    .maps{
-      display:grid;
-      grid-template-rows:minmax(0, 2fr) minmax(0, 1fr);
-      min-height:0;
-      gap:12px;
-    }
-    .aircraft{padding:0;}
-
-    /* Wall display and narrow embeds */
-    .wrap{padding:1.2vh 1vw;gap:1.2vh}
-    .main{grid-template-columns:minmax(0,37fr) minmax(0,63fr)}
-    .maps,.left,.main{gap:1.2vh}
-    .left,.maps,.card{min-width:0}
-    .left{grid-template-rows:55fr 45fr}
-    header,.station,#clock{display:flex;align-items:center;gap:1em}
-    .station{font-size:clamp(16px,1.45vw,28px);font-weight:600}
-    .station b{font:800 1.24em monospace;color:#71d5ff;letter-spacing:.06em}
-    #clock{font:600 clamp(14px,1.32vw,26px) monospace}
-    #clock span{color:var(--muted);font-size:.82em}
-    #clock b{color:#71d5ff}
-    .card{border-radius:12px;box-shadow:none;padding:1.45vh 1.15vw}
-    .card.aircraft{padding:0}
-    .card h2{letter-spacing:.13em;text-transform:uppercase;color:#b2c8dc;font-size:clamp(12px,.95vw,20px);margin-bottom:.85vh}
-    .metarTop,.metarRaw,.kvTable{padding:0;background:none;border:none;border-radius:0;margin-bottom:.8vh}
-    .dot{width:.62em;height:.62em}
-    .ageBadge{font-size:clamp(13px,1vw,20px);font-weight:500;color:var(--muted)}
-    .metarRaw,.tafBlock{font-size:clamp(13px,min(1.18vw,1.78vh),30px);font-weight:600;line-height:1.38}
-    .kvTable,.tafBlock{overflow:auto;mask-image:none;margin:0}
-    .kvRow{grid-template-columns:35% 1fr;gap:4px;padding:.35vh 0}
-    .kvLabel,.kvValue{font-size:clamp(13px,min(1.18vw,1.87vh),32px);text-align:left;font-weight:500;color:var(--muted)}
-    .kvValue{text-align:right;white-space:normal;color:var(--text);font-weight:650}
-    .obsLine{display:none}
-    .tafHeader{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:.6vh}
-    .tafHeader .small{font-size:clamp(11px,.88vw,18px)}
-    .tafLine{margin-bottom:.4vh}
-    .maps .card:first-child{padding:.85vh}
-    .maps h2{margin:.4vh .5vw .9vh}
-    iframe{border-radius:8px}
-    @media(max-width:850px),(max-aspect-ratio:11/10),(max-height:560px){
-      html,body{height:auto;overflow:auto}
-      .wrap,.main,.left,.maps{height:auto;display:flex;flex-direction:column;gap:10px}
-      .wrap{padding:10px}
-      .card{padding:14px}
-      .kvRow{padding:7px 0}
-      .maps .card:first-child{height:clamp(310px,68vw,580px)}
-      .aircraft{height:clamp(290px,94vw,460px)}
-      #clock{flex-wrap:wrap;justify-content:end;gap:6px}
-      .station{gap:8px;flex-wrap:wrap}
-      .station,#clock{max-width:48%}
-      #clock span{display:none}
-      .tafHeader{flex-wrap:wrap;gap:0}
-      .tafBlock{padding-top:8px}
-    }
-    .tafBar{height:auto;background:none;border:0;padding:0;gap:4px}
-    .tafSeg{height:auto;border-radius:0;background:none;text-align:center;font:600 clamp(10px,.91vw,18px) monospace}
-    .tafSeg::after{content:"";display:block;background:currentColor;border-radius:2px;height:5px;margin-top:6px}
-  </style>
-</head>
-
-<body>
-  <div class="wrap">
-    <header>
-      <div class="station"><b>KFOE</b> Forbes Field</div>
-      <div id="clock"></div>
-    </header>
-
-    <div class="main">
-      <!-- LEFT 1/3: METAR + TAF -->
-      <div class="left">
-        <!-- METAR -->
-        <div class="card">
-          <h2>METAR</h2>
-
-          <div class="metarTop">
-            <div class="catBadge">
-              <span id="catDot" class="dot" style="background: var(--unk);"></span>
-              <span id="catText" class="cat-unk">—</span>
-            </div>
-            <div id="ageBadge" class="ageBadge">—</div>
-          </div>
-
-          <div id="metarraw" class="metarRaw mono cat-unk">Loading…</div>
-
-          <div class="kvTable">
-            <div class="kvRow">
-              <div class="kvLabel">Time</div>
-              <div class="kvValue" id="m_time">—</div>
-            </div>
-            <div class="kvRow">
-              <div class="kvLabel">Wind</div>
-              <div class="kvValue" id="m_wind">—</div>
-            </div>
-            <div class="kvRow">
-              <div class="kvLabel">Visibility</div>
-              <div class="kvValue" id="m_vis">—</div>
-            </div>
-            <div class="kvRow">
-              <div class="kvLabel">Clouds (AGL)</div>
-              <div class="kvValue" id="m_clouds">—</div>
-            </div>
-            <div class="kvRow">
-              <div class="kvLabel">Temperature</div>
-              <div class="kvValue" id="m_temp">—</div>
-            </div>
-            <div class="kvRow">
-              <div class="kvLabel">Dewpoint</div>
-              <div class="kvValue" id="m_dew">—</div>
-            </div>
-            <div class="kvRow">
-              <div class="kvLabel">Altimeter</div>
-              <div class="kvValue" id="m_alt">—</div>
-            </div>
-          </div>
-
-          <div class="obsLine">Obs time: <span class="accent" id="obstime">—</span></div>
-        </div>
-
-        <!-- TAF -->
-        <div class="card">
-          <div class="tafHeader">
-            <h2>TAF</h2>
-            <div class="small" id="tafmeta">Loading…</div>
-          </div>
-
-          <div id="tafBlock" class="tafBlock mono cat-unk">Loading…</div>
-
-          <div class="tafBarWrap">
-            <div class="tafBarLabel" id="tafBarLabel">Flight category · 3-hour samples (UTC)</div>
-            <div class="tafBar" id="tafBar" aria-label="TAF 24 hour flight category bar"></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="maps">
-        <div class="card">
-          <h2>Precipitation forecast · Windy</h2>
-          <iframe id="windyRadar" title="Windy precipitation forecast"></iframe>
-        </div>
-        <div class="card aircraft">
-          <iframe title="Aircraft up now" src="./aircraft.html"></iframe>
-        </div>
-      </div>
-    </div>
-  </div>
-
-<script>
-"use strict";
-
-/* ====== CONFIG ====== */
-const STATION = "KFOE";
-const PROXY_BASE = "https://kfoe-awc-proxy.oliversheley.workers.dev";
-
-// Marker/detail point (KFOE)
-const DETAIL_LAT = 38.95083;
-const DETAIL_LON = -95.66361;
-
-// Map center point (zoomed-out focus)
-const CENTER_LAT = 39.10;
-const CENTER_LON = -95.80;
-
-// Zoom: smaller = more zoomed out (try 7–10)
-const WINDY_ZOOM = 4;
-
-/* ====== STATE ====== */
-let lastObsMs = null;
-
-/* ====== HELPERS ====== */
-const $ = (id) => document.getElementById(id);
-
-function setClock() {
-  const el = $("clock");
-  const now = new Date();
-  const local = now.toLocaleTimeString("en-GB", {timeZone:"America/Chicago",hour:"2-digit",minute:"2-digit"});
-  const date = now.toLocaleDateString("en-US",{timeZone:"America/Chicago",weekday:"short",month:"short",day:"numeric"});
-  el.innerHTML = `<span>${date}</span> ${local} CT <b>${now.toISOString().slice(11,16)}Z</b>`;
-}
-
-function escapeHTML(s){
-  return String(s ?? "")
-    .replaceAll("&","&amp;")
-    .replaceAll("<","&lt;")
-    .replaceAll(">","&gt;")
-    .replaceAll('"',"&quot;")
-    .replaceAll("'","&#39;");
-}
-
-function parseTimeToMs(t){
-  if (t == null) return null;
-  if (typeof t === "number" && Number.isFinite(t)){
-    if (t > 1e12) return t;
-    if (t > 1e9)  return t * 1000;
-    return null;
-  }
-  if (typeof t === "string"){
-    const s = t.trim();
-    if (/^\d{9,16}$/.test(s)){
-      const n = Number(s);
-      if (!Number.isFinite(n)) return null;
-      if (n > 1e12) return n;
-      if (n > 1e9)  return n * 1000;
-    }
-    const ms = Date.parse(s);
-    return Number.isFinite(ms) ? ms : null;
-  }
-  return null;
-}
-
-function computeAgeMinutesFromMs(ms){
-  if (!Number.isFinite(ms)) return null;
-  const diff = Date.now() - ms;
-  if (!Number.isFinite(diff) || diff < 0) return null;
-  const mins = Math.round(diff / 60000);
-  if (mins > 24 * 60 * 7) return null;
-  return mins;
-}
-
-function refreshAgeOnly(){
-  const mins = computeAgeMinutesFromMs(lastObsMs);
-  const el = $("ageBadge");
-  if (el) el.textContent = (mins == null) ? "—" : `${mins}m ago`;
-}
-
-function formatLocalTimeWithTZFromMs(ms){
-  if (!Number.isFinite(ms)) return "—";
-  return new Date(ms).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit", hourCycle:"h23", timeZoneName:"short", timeZone:"America/Chicago" });
-}
-
-function formatObsLineFromMs(ms){
-  if (!Number.isFinite(ms)) return "—";
-  return new Date(ms).toLocaleString([], { month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23", timeZoneName:"short", timeZone:"America/Chicago" });
-}
-
-function formatMaybeISOorEpoch(x){
-  const ms = parseTimeToMs(x);
-  if (ms == null) return String(x ?? "—");
-  return new Date(ms).toLocaleString([], { month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23", timeZoneName:"short", timeZone:"America/Chicago" });
-}
-
-function safe(v, fallback="—"){
-  return (v === undefined || v === null || v === "") ? fallback : v;
-}
-
-function catClass(cat){
-  switch (String(cat || "").toUpperCase()){
-    case "VFR":  return "cat-vfr";
-    case "MVFR": return "cat-mvfr";
-    case "IFR":  return "cat-ifr";
-    case "LIFR": return "cat-lifr";
-    default:     return "cat-unk";
-  }
-}
-function catColorVar(cat){
-  switch (String(cat || "").toUpperCase()){
-    case "VFR":  return "var(--vfr)";
-    case "MVFR": return "var(--mvfr)";
-    case "IFR":  return "var(--ifr)";
-    case "LIFR": return "var(--lifr)";
-    default:     return "var(--unk)";
-  }
-}
-
-async function fetchJSON(path){
-  const url = `${PROXY_BASE}${path}`;
-  const res = await fetch(url, { cache:"no-store" });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-  return res.json();
-}
-
-/* ====== Windy URL ====== */
-function buildWindyUrl(){
-  return "https://embed.windy.com/embed2.html" +
-    `?lat=${encodeURIComponent(CENTER_LAT)}` +
-    `&lon=${encodeURIComponent(CENTER_LON)}` +
-    `&detailLat=${encodeURIComponent(DETAIL_LAT)}` +
-    `&detailLon=${encodeURIComponent(DETAIL_LON)}` +
-    "&width=100%&height=100%" +
-    `&zoom=${encodeURIComponent(WINDY_ZOOM)}` +
-    "&level=surface" +
-    "&overlay=rain" +
-    "&product=ecmwf" +
-    "&menu=&message=true&marker=true" +
-    "&calendar=now&pressure=true" +
-    "&type=map&location=coordinates&detail=true" +
-    "&metricWind=default&metricTemp=default&radarRange=-1";
-}
-
-/* ====== Flight category compute from vis/ceiling ====== */
-function parseVisSm(v){
-  if (v == null) return null;
-  if (typeof v === "number" && Number.isFinite(v)) return v;
-  const s = String(v).trim();
-  if (!s) return null;
-  if (s === "6+" || s.startsWith("6+")) return 10;
-  const n = parseFloat(s);
-  return Number.isFinite(n) ? n : null;
-}
-
-function calcCeilingFt(clouds){
-  if (!Array.isArray(clouds) || !clouds.length) return null;
-  const candidates = clouds
-    .map(c => ({
-      cover: String(c.cover||"").toUpperCase(),
-      base: Number.isFinite(c.base) ? c.base : null
-    }))
-    .filter(c => c.base != null && ["BKN","OVC","VV"].includes(c.cover))
-    .sort((a,b)=>a.base-b.base);
-  return candidates.length ? candidates[0].base : null;
-}
-
-function catFromCeilVis(ceilFt, visSm){
-  // If both missing → UNK
-  if (ceilFt == null && visSm == null) return "UNK";
-
-  const c = (ceilFt == null) ? Infinity : ceilFt;
-  const v = (visSm == null) ? Infinity : visSm;
-
-  // Standard thresholds
-  if (c < 500 || v < 1) return "LIFR";
-  if (c < 1000 || v < 3) return "IFR";
-  if (c < 3000 || v <= 5) return "MVFR";
-  return "VFR";
-}
-
-/* ===== METAR helpers ===== */
-function cloudPhrase(clouds){
-  if (!Array.isArray(clouds) || !clouds.length) return "Clear";
-  const sorted = clouds.filter(c=>Number.isFinite(c.base)).sort((a,b)=>a.base-b.base);
-  if (!sorted.length) return "—";
-  const pick = sorted.find(c => ["OVC","BKN","VV"].includes(String(c.cover||"").toUpperCase())) || sorted[0];
-  const cover = String(pick.cover||"").toUpperCase();
-  const base = pick.base;
-  const coverWord = ({OVC:"Overcast",BKN:"Broken",SCT:"Scattered",FEW:"Few",VV:"Vertical Vis"})[cover] || cover;
-  return `${coverWord} ${base.toLocaleString()}′`;
-}
-
-function cToF(c){ return Number.isFinite(c) ? (c * 9/5) + 32 : null; }
-
-function parseAltimeterInHg(alt){
-  if (alt == null) return null;
-  const n = Number(alt);
-  if (!Number.isFinite(n)) return null;
-  if (n >= 20 && n <= 35) return n;
-  if (n >= 2000 && n <= 3500) return n / 100;
-  if (n >= 800 && n <= 1100) return n * 0.029529983;
-  return null;
-}
-
-// Highlight: FZRA / FZDZ / FZFG and VIS <= 1/4SM patterns in the raw METAR
-function highlightMetarRaw(raw, visSmMaybe){
-  let html = escapeHTML(raw);
-
-  // Freeze hazards
-  html = html.replace(/\b(FZRA|FZDZ|FZFG)\b/g, `<span class="haz-red">$1</span>`);
-
-  // Visibility 1/4SM or less common tokens
-  html = html.replace(/\b(M?1\/4SM|1\/8SM|0SM|M1\/8SM|M1\/4SM)\b/g, `<span class="haz-red">$1</span>`);
-
-  // If decoded vis <= 0.25, highlight ANY "SM" token occurrence as extra (optional, safe)
-  if (Number.isFinite(visSmMaybe) && visSmMaybe <= 0.25){
-    html = html.replace(/\b(\d+\s*)?SM\b/g, (m)=>`<span class="haz-red">${m}</span>`);
-  }
-  return html;
-}
-
-async function loadMetar(){
-  const metarraw = $("metarraw");
-  try{
-    const arr = await fetchJSON(`/metar?ids=${encodeURIComponent(STATION)}`);
-    const m = (Array.isArray(arr) && arr.length) ? arr[0] : null;
-    if (!m) throw new Error("No METAR returned");
-
-    const raw = safe(m.rawOb || m.raw || m.text, JSON.stringify(m, null, 2));
-    const cat = String(m.fltCat || "UNK").toUpperCase();
-
-    $("catText").textContent = cat;
-    $("catText").className = catClass(cat);
-    $("catDot").style.background = catColorVar(cat);
-
-    const obs = m.obsTime || m.reportTime || m.time;
-    lastObsMs = parseTimeToMs(obs);
-    $("obstime").textContent = formatObsLineFromMs(lastObsMs);
-    refreshAgeOnly();
-
-    // decoded visibility for hazard highlight
-    const visSm = parseVisSm(m.visib);
-
-    metarraw.className = "metarRaw mono " + catClass(cat);
-    metarraw.innerHTML = highlightMetarRaw(raw, visSm);
-
-    $("m_time").textContent = formatLocalTimeWithTZFromMs(lastObsMs);
-
-    const windTxt = (m.wdir != null && m.wspd != null)
-      ? `${String(m.wdir).padStart(3,"0")}° at ${m.wspd}${m.wgst ? " - " + m.wgst : ""} kts`
-      : "—";
-    $("m_wind").textContent = windTxt;
-
-    let visTxt = "—";
-    if (m.visib != null){
-      const s = String(m.visib);
-      if (/^6\+/.test(s) || s === "6+") visTxt = "10+ sm";
-      else visTxt = `${s} sm`;
-    }
-    $("m_vis").textContent = visTxt;
-
-    // If vis <= 0.25 → make the VIS value red
-    if (Number.isFinite(visSm) && visSm <= 0.25){
-      $("m_vis").classList.add("haz-red");
-    } else {
-      $("m_vis").classList.remove("haz-red");
-    }
-
-    $("m_clouds").textContent = cloudPhrase(m.clouds);
-
-    const tC = Number.isFinite(m.temp) ? m.temp : null;
-    const dC = Number.isFinite(m.dewp) ? m.dewp : null;
-    const tF = (tC == null) ? null : cToF(tC);
-    const dF = (dC == null) ? null : cToF(dC);
-
-    $("m_temp").textContent = (tC == null || tF == null) ? "—" : `${tC.toFixed(1)}°C (${Math.round(tF)}°F)`;
-    $("m_dew").textContent  = (dC == null || dF == null) ? "—" : `${dC.toFixed(1)}°C (${Math.round(dF)}°F)`;
-
-    const altInHg = parseAltimeterInHg(m.altim);
-    $("m_alt").textContent = (altInHg == null) ? "—" : `${altInHg.toFixed(2)} inHg`;
-
-  } catch(e){
-    $("catText").textContent = "—";
-    $("catText").className = "cat-unk";
-    $("catDot").style.background = "var(--unk)";
-    $("ageBadge").textContent = "—";
-    $("obstime").textContent = "—";
-
-    if (metarraw){
-      metarraw.className = "metarRaw mono error";
-      metarraw.textContent = `ERROR loading METAR: ${e.message}`;
-    }
-    lastObsMs = null;
-  }
-}
-
-/* ===== TAF rendering with colored lines + 3h segments bar ===== */
-
-function splitTafIntoLines(rawTAF){
-  // Put newlines before FMxxxxxx, TEMPO ddhh/ddhh, BECMG ddhh/ddhh, PROBxx ddhh/ddhh
-  // Keep it raw-ish (minimal formatting) like you requested.
-  const s = String(rawTAF || "").trim();
-  if (!s) return [];
-  const withBreaks = s.replace(/\s+(FM\d{6}|TEMPO\s+\d{4}\/\d{4}|BECMG\s+\d{4}\/\d{4}|PROB\d{2}\s+\d{4}\/\d{4})/g, "\n$1");
-  return withBreaks.split("\n").map(x=>x.trim()).filter(Boolean);
-}
-
-function buildFcstQueues(fcsts){
-  const q = {
-    BASE: [],
-    FM: [],
-    TEMPO: [],
-    BECMG: [],
-    PROB: [],
-    OTHER: []
-  };
-  for (const f of (Array.isArray(fcsts) ? fcsts : [])){
-    const ch = String(f.fcstChange || "").toUpperCase();
-    if (!ch) q.BASE.push(f);
-    else if (ch === "FM") q.FM.push(f);
-    else if (ch === "TEMPO") q.TEMPO.push(f);
-    else if (ch === "BECMG") q.BECMG.push(f);
-    else if (ch.startsWith("PROB")) q.PROB.push(f);
-    else q.OTHER.push(f);
-  }
-  return q;
-}
-
-function fcstCategory(fcst){
-  if (!fcst) return "UNK";
-  const ceil = calcCeilingFt(fcst.clouds);
-  const vis  = parseVisSm(fcst.visib);
-  return catFromCeilVis(ceil, vis);
-}
-
-function findFcstForTime(fcsts, tMs){
-  // fcsts are epoch seconds; find one that covers tMs
-  const tSec = Math.floor(tMs / 1000);
-  for (const f of (Array.isArray(fcsts) ? fcsts : [])){
-    const a = Number(f.timeFrom);
-    const b = Number(f.timeTo);
-    if (Number.isFinite(a) && Number.isFinite(b) && tSec >= a && tSec < b) return f;
-  }
-  return null;
-}
-
-function segClass(cat){
-  switch (String(cat||"").toUpperCase()){
-    case "VFR": return "seg-vfr";
-    case "MVFR": return "seg-mvfr";
-    case "IFR": return "seg-ifr";
-    case "LIFR": return "seg-lifr";
-    default: return "seg-unk";
-  }
-}
-
-function prettyRangeLabel(startMs, endMs){
-  const a = new Date(startMs).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" });
-  const b = new Date(endMs).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" });
-  return `${a}–${b}`;
-}
-
-async function loadTaf(){
-  const tafmeta = $("tafmeta");
-  const tafBlock = $("tafBlock");
-  const tafBar = $("tafBar");
-  const tafBarLabel = $("tafBarLabel");
-
-  try{
-    const arr = await fetchJSON(`/taf?ids=${encodeURIComponent(STATION)}`);
-    const t = (Array.isArray(arr) && arr.length) ? arr[0] : null;
-    if (!t) throw new Error("No TAF returned");
-
-    const issue = t.issueTime || t.bulletinTime || t.dbPopTime;
-    const validFrom = (Number.isFinite(Number(t.validTimeFrom)) ? Number(t.validTimeFrom) * 1000 : parseTimeToMs(t.validTimeFrom));
-    const validTo   = (Number.isFinite(Number(t.validTimeTo))   ? Number(t.validTimeTo)   * 1000 : parseTimeToMs(t.validTimeTo));
-
-    const utc = ms => Number.isFinite(ms) ? new Date(ms).toISOString().slice(8,16).replace("T"," ")+"Z" : "—";
-    tafmeta.textContent = `Issued ${utc(parseTimeToMs(issue))} · Valid ${utc(validFrom)} – ${utc(validTo)}`;
-
-    const raw = String(t.rawTAF || t.rawOb || t.raw || t.text || "").trim();
-    const lines = splitTafIntoLines(raw);
-
-    // Color each line using fcsts (consume queues for FM/TEMPO/etc in order)
-    const fcsts = Array.isArray(t.fcsts) ? t.fcsts : [];
-    const q = buildFcstQueues(fcsts);
-
-    const htmlLines = [];
-    for (const line of lines){
-      const upper = line.toUpperCase();
-      let f = null;
-
-      if (upper.startsWith("FM")) f = q.FM.shift() || null;
-      else if (upper.startsWith("TEMPO")) f = q.TEMPO.shift() || null;
-      else if (upper.startsWith("BECMG")) f = q.BECMG.shift() || null;
-      else if (upper.startsWith("PROB")) f = q.PROB.shift() || null;
-      else {
-        // Header or initial group → use BASE if available, else first fcst
-        f = q.BASE.shift() || fcsts[0] || null;
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KFOE / Forbes Field · V2</title>
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+      crossorigin
+    />
+    <style>
+      * {
+        box-sizing: border-box;
       }
-
-      const cat = fcstCategory(f);
-      htmlLines.push(`<span class="tafLine ${catClass(cat)}">${escapeHTML(line)}</span>`);
-    }
-
-    tafBlock.className = "tafBlock mono";
-    tafBlock.innerHTML = htmlLines.join("");
-
-    // Build 8 × 3-hour segments for Next 24h
-    tafBarLabel.textContent = "Flight category · 3-hour samples (UTC)";
-    tafBar.innerHTML = "";
-
-    const now = Date.now();
-    let startMs = now;
-
-    // Keep it within validity window if provided
-    if (Number.isFinite(validFrom)) startMs = Math.max(startMs, validFrom);
-    let endMs = startMs + 24 * 60 * 60 * 1000;
-    if (Number.isFinite(validTo)) endMs = Math.min(endMs, validTo);
-
-    // Always show 8 segments; if validity shorter, segments can show UNK
-    const segHours = 3;
-    const segMs = segHours * 60 * 60 * 1000;
-
-    for (let i=0; i<8; i++){
-      const a = startMs + i*segMs;
-      const b = a + segMs;
-
-      const f = a < endMs ? findFcstForTime(fcsts, a) : null;
-      const cat = fcstCategory(f);
-
-      const seg = document.createElement("div");
-      seg.className = `tafSeg ${catClass(cat)}`;
-      seg.textContent = new Date(a).toISOString().slice(11,16).replace(":","");
-      seg.title = `${prettyRangeLabel(a,b)} • ${cat}`;
-      tafBar.appendChild(seg);
-    }
-
-  } catch(e){
-    tafmeta.textContent = "";
-    tafBlock.className = "tafBlock mono error";
-    tafBlock.textContent = `ERROR loading TAF: ${e.message}`;
-    tafBar.innerHTML = "";
-    tafBarLabel.textContent = "Flight category · 3-hour samples (UTC)";
-  }
-}
-
-/* ====== INIT ====== */
-function init(){
-  try{
-    setClock();
-
-    const windy = $("windyRadar");
-    if (windy) windy.src = buildWindyUrl();
-
-    loadMetar();
-    loadTaf();
-
-    setInterval(setClock, 10_000);
-    setInterval(refreshAgeOnly, 30_000);
-
-    setInterval(loadMetar, 60_000);
-    setInterval(loadTaf,  5 * 60_000);
-
-  } catch (e){
-    const metarraw = $("metarraw");
-    if (metarraw){
-      metarraw.className = "metarRaw mono error";
-      metarraw.textContent = `JS ERROR: ${e.message}`;
-    }
-  }
-}
-
-window.addEventListener("DOMContentLoaded", init);
-</script>
-</body>
+      :root {
+        color-scheme: dark;
+        --bg: #070e16;
+        --card: #101c29;
+        --line: #263745;
+        --dim: #a2b8cb;
+        --ice: #70d9ff;
+        --warn: #ffc16a;
+      }
+      body {
+        background: var(--bg);
+        color: #f3f8ff;
+        margin: 0;
+        font:
+          clamp(12px, min(0.99vw, 1.59vh), 32px)/1.32 system-ui,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      body.night {
+        filter: brightness(0.87);
+      }
+      main {
+        height: 100dvh;
+        padding: 1em;
+        display: grid;
+        grid-template-columns: repeat(100, minmax(0, 1fr));
+        grid-template-rows: auto minmax(0, 1.65fr) minmax(0, 1fr);
+        row-gap: 0.8em;
+      }
+      header,
+      .row,
+      h2,
+      .clocks,
+      .brand {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.6em;
+      }
+      header {
+        grid-column: 1/-1;
+        padding: 0 0.3em 0.2em;
+      }
+      .brand {
+        font-size: 1.28em;
+        font-weight: 600;
+      }
+      .brand b,
+      .clocks b {
+        font: bold 1.55em monospace;
+        color: var(--ice);
+      }
+      .clocks {
+        gap: 1em;
+      }
+      .clocks strong {
+        font: 600 1.4em monospace;
+      }
+      small,
+      .muted,
+      label {
+        color: var(--dim);
+        font-weight: 500;
+      }
+      small {
+        font-size: 0.82em;
+      }
+      label,
+      h2 {
+        font-size: 0.85em;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+      }
+      h2 {
+        margin: 0;
+        color: #c1d2e3;
+        font-weight: 650;
+      }
+      h2 small {
+        font-size: 0.97em;
+        letter-spacing: 0.03em;
+        text-transform: none;
+      }
+      section,
+      iframe {
+        border: 1px solid var(--line);
+        border-radius: 0.75em;
+        background: var(--card);
+        overflow: auto;
+        min-width: 0;
+        min-height: 0;
+      }
+      section {
+        padding: 1em;
+        display: flex;
+        flex-direction: column;
+        gap: 0.68em;
+      }
+      #current {
+        grid-column: 1/32;
+        margin-right: 0.8em;
+        justify-content: space-between;
+      }
+      #regional {
+        grid-column: 32/79;
+        overflow: hidden;
+        padding: 0;
+        gap: 0;
+      }
+      #near {
+        grid-column: 79/-1;
+        margin-left: 0.8em;
+        justify-content: space-between;
+      }
+      #forecast {
+        grid-column: 1/60;
+        margin-right: 0.8em;
+      }
+      iframe {
+        grid-column: 60/-1;
+        width: 100%;
+        height: 100%;
+      }
+      #category {
+        font: 800 0.85em monospace;
+        border: 1px solid;
+        border-radius: 0.35em;
+        padding: 0.3em 0.6em;
+      }
+      .VFR {
+        color: #5ce5ac;
+      }
+      .MVFR {
+        color: #68b5ff;
+      }
+      .IFR {
+        color: #ff7379;
+      }
+      .LIFR {
+        color: #eb8bff;
+      }
+      .UNK {
+        color: var(--dim);
+      }
+      .warn {
+        color: var(--warn) !important;
+      }
+      #metrics {
+        display: grid;
+        grid-template-columns: 1.1fr 1fr;
+        gap: 0.8em 0.6em;
+      }
+      #metrics div {
+        border-top: 1px solid var(--line);
+        padding-top: 0.45em;
+      }
+      #metrics b {
+        display: block;
+        font: 650 1.95em/1.16 system-ui;
+        letter-spacing: -0.04em;
+      }
+      #metrics i {
+        font: 500 0.46em system-ui;
+        color: var(--dim);
+        letter-spacing: 0;
+      }
+      code {
+        display: block;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font:
+          500 0.94em/1.42 ui-monospace,
+          monospace;
+        color: #cbdfef;
+      }
+      #raw {
+        border-top: 1px solid var(--line);
+        padding-top: 0.65em;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: right;
+        font-size: 0.96em;
+      }
+      th {
+        color: var(--dim);
+        font-weight: 500;
+        font-size: 0.85em;
+      }
+      td,
+      th {
+        padding: 0.44em 0;
+        border-bottom: 1px solid var(--line);
+      }
+      td:first-child,
+      th:first-child {
+        text-align: left;
+        font-weight: bold;
+      }
+      #runways td,
+      #runways th {
+        padding: 0.2em 0;
+        border: 0;
+      }
+      #runways {
+        font-size: 0.88em;
+      }
+      #map {
+        flex: 1;
+        background: #0c1623;
+        min-height: 12em;
+      }
+      #regional .row {
+        padding: 0.7em 0.9em;
+        flex-wrap: wrap;
+      }
+      button {
+        font: inherit;
+        color: var(--ice);
+        background: #142c3d;
+        border: 1px solid #31516a;
+        border-radius: 0.35em;
+        padding: 0.32em 0.72em;
+        cursor: pointer;
+      }
+      button:focus-visible {
+        outline: 2px solid white;
+      }
+      .leaflet-container {
+        font: inherit;
+      }
+      .leaflet-control-attribution {
+        background: #0b1520dc !important;
+        color: #b3c9d8;
+        font-size: 0.68em;
+      }
+      .leaflet-control-attribution a {
+        color: #c9dce8;
+      }
+      .pin {
+        white-space: nowrap;
+        font: bold 0.85em monospace;
+        text-shadow: 0 1px 3px #000;
+      }
+      .pin span {
+        background: #08121ef0;
+        padding: 0.2em 0.32em;
+        border-radius: 4px;
+      }
+      .pin i {
+        display: block;
+        width: 10px;
+        height: 10px;
+        background: currentColor;
+        border-radius: 50%;
+        box-shadow: 0 0 0 2px #06111b;
+      }
+      .range {
+        color: #bdd9eb;
+        font: 500 0.74em monospace;
+        white-space: nowrap;
+      }
+      #sun {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.55em;
+      }
+      #sun b {
+        display: block;
+        font: 600 1.18em monospace;
+        margin-top: 0.14em;
+      }
+      #headline {
+        font-weight: 600;
+        font-size: 1.12em;
+      }
+      #timeline {
+        position: relative;
+        display: flex;
+        min-height: 1.75em;
+        background: #243242;
+        border-radius: 0.28em;
+        overflow: hidden;
+      }
+      #timeline div {
+        position: absolute;
+        height: 100%;
+        text-align: center;
+        font: bold 0.87em/2 monospace;
+        box-shadow: inset 1px 0 var(--bg);
+        overflow: hidden;
+      }
+      #timeline span {
+        position: absolute;
+        inset: 0;
+        background: currentColor;
+      }
+      #timeline b {
+        position: relative;
+        color: #07121d;
+      }
+      #samples {
+        display: grid;
+        grid-template-columns: repeat(8, 1fr);
+        text-align: center;
+        font: 0.92em monospace;
+      }
+      #samples div {
+        display: grid;
+        gap: 0.24em;
+        border-left: 1px solid var(--line);
+      }
+      #samples small {
+        font-size: 0.92em;
+      }
+      #taf {
+        padding-top: 0.55em;
+        border-top: 1px solid var(--line);
+      }
+      #conditional:empty {
+        display: none;
+      }
+      @media (max-height: 800px) and (min-width: 1051px) {
+        section {
+          padding: 0.72em;
+          gap: 0.4em;
+        }
+        #metrics {
+          gap: 0.35em;
+        }
+        #metrics b {
+          font-size: 1.7em;
+        }
+        code {
+          font-size: 0.91em;
+        }
+        main {
+          padding: 0.7em;
+        }
+      }
+      @media (max-width: 1050px), (max-aspect-ratio: 6/5), (max-height: 630px) {
+        body {
+          font-size: 15px;
+        }
+        main {
+          height: auto;
+          display: flex;
+          flex-direction: column;
+          padding: 0.7em;
+        }
+        #current,
+        #near,
+        #forecast {
+          margin: 0;
+        }
+        #regional {
+          height: 52vh;
+          min-height: 360px;
+        }
+        iframe {
+          height: 365px;
+        }
+        header,
+        .clocks,
+        .brand {
+          flex-wrap: wrap;
+        }
+        .brand,
+        .clocks {
+          width: 100%;
+        }
+        .brand {
+          font-size: 1.05em;
+        }
+        .clocks {
+          gap: 0.3em;
+        }
+        #metrics b {
+          font-size: 1.55em;
+        }
+        #samples {
+          font-size: 0.78em;
+        }
+        h2 {
+          flex-wrap: wrap;
+        }
+        #forecast {
+          padding: 0.7em;
+        }
+      }
+      @media (max-width: 460px) {
+        body {
+          font-size: 13px;
+        }
+        #samples {
+          font-size: 0.73em;
+        }
+        #samples small {
+          font-size: 1em;
+        }
+        .clocks strong {
+          font-size: 1.12em;
+        }
+        .clocks b {
+          font-size: 1.2em;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="brand">
+          <b>KFOE</b> Forbes Field <span id="category">—</span>
+        </div>
+        <div class="clocks">
+          <small id="date"></small><strong id="local"></strong><b id="zulu"></b>
+        </div>
+      </header>
+      <section id="current">
+        <h2>Field conditions <small id="age">Loading METAR</small></h2>
+        <div id="metrics"></div>
+        <div class="row" id="derived"></div>
+        <div>
+          <h2>Runway wind <small>Steady · kt</small></h2>
+          <table id="runways"></table>
+        </div>
+        <code id="raw"></code>
+      </section>
+      <section id="regional">
+        <div class="row">
+          <h2>Regional radar</h2>
+          <small id="radarTime">Loading radar</small
+          ><button id="loop">▷ Loop</button>
+        </div>
+        <div id="map" aria-label="Regional weather radar"></div>
+        <div class="row">
+          <small>Rings · 50 / 100 / 200 NM</small
+          ><small id="mapStatus">Radar · RainViewer</small
+          ><button id="reset">Center KFOE</button>
+        </div>
+      </section>
+      <section id="near">
+        <h2>Nearby fields</h2>
+        <table id="nearby"></table>
+        <small id="legend"
+          ><span class="VFR">VFR</span>　<span class="MVFR">MVFR</span>　<span
+            class="IFR"
+            >IFR</span
+          >　<span class="LIFR">LIFR</span></small
+        >
+        <h2>Daylight <small>Central</small></h2>
+        <div id="sun"></div>
+        <small
+          >AWC · Public weather data<br />Advisory only · Verify before
+          flight</small
+        >
+      </section>
+      <section id="forecast">
+        <h2>Terminal forecast <small id="issued"></small></h2>
+        <div id="headline">Loading forecast</div>
+        <div id="timeline"></div>
+        <div id="samples"></div>
+        <small
+          >UTC · Ceiling in ft AGL / visibility in SM · — outside coverage or
+          unknown</small
+        >
+        <small class="warn" id="conditional"></small><code id="taf"></code>
+      </section>
+      <iframe title="Aircraft on public receivers" src="aircraft.html"></iframe>
+    </main>
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+      crossorigin
+    ></script>
+    <script
+      src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.js"
+      integrity="sha256-W/5BJ8uRt0NilRNdSR4tir7MrLyMTUUPswdxGDseJNI="
+      crossorigin
+    ></script>
+    <script>
+      "use strict";
+      const $ = (id) => document.getElementById(id),
+        finite = Number.isFinite,
+        fmt = (n) => (finite(n) ? n.toLocaleString("en-US") : "—");
+      const C = [38.9537, -95.6636],
+        ids = ["KFOE", "KTOP", "KMCI", "KIXD", "KMHK", "KICT"];
+      const base = "https://kfoe-awc-proxy.oliversheley.workers.dev/";
+      const z = (t) =>
+        finite(t) ? new Date(t).toISOString().slice(11, 16) + "Z" : "—";
+      const ct = (t) =>
+        new Date(t).toLocaleTimeString("en-GB", {
+          timeZone: "America/Chicago",
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+      const esc = (s) =>
+        String(s ?? "")
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;");
+      let changeUntil = 0,
+        previousCat,
+        obs = {},
+        taf,
+        metarError = false,
+        tafError = false;
+      const stale = (m) =>
+        !m?.obsTime || Date.now() - m.obsTime * 1000 > 4500000;
+      function conditions(m) {
+        const layers = m?.clouds?.filter((x) =>
+          ["BKN", "OVC", "VV"].includes(x.cover),
+        );
+        let ceiling = finite(m?.vertVis)
+          ? m.vertVis
+          : layers?.length
+            ? Math.min(...layers.map((x) => (finite(x.base) ? x.base : NaN)))
+            : m?.clouds?.length
+              ? Infinity
+              : NaN;
+        const v = parseFloat(m?.visib);
+        const cat =
+          m?.fltCat ||
+          (!finite(v) || Number.isNaN(ceiling)
+            ? "UNK"
+            : ceiling < 500 || v < 1
+              ? "LIFR"
+              : ceiling < 1000 || v < 3
+                ? "IFR"
+                : ceiling <= 3000 || v <= 5
+                  ? "MVFR"
+                  : "VFR");
+        return {
+          cat: ["VFR", "MVFR", "IFR", "LIFR"].includes(cat) ? cat : "UNK",
+          ceil: ceiling === Infinity ? "None" : fmt(ceiling),
+          vis: finite(v) ? esc(m.visib) : "—",
+        };
+      }
+      function components(m, heading) {
+        if (m.wspd === 0) return ["0", "0"];
+        if (!finite(m.wdir) || !finite(m.wspd)) return ["—", "—"];
+        const angle = ((m.wdir - heading) * Math.PI) / 180,
+          h = Math.round(m.wspd * Math.cos(angle)),
+          x = Math.round(m.wspd * Math.sin(angle));
+        return [
+          !h ? "0" : h < 0 ? Math.abs(h) + " tail" : h + " head",
+          x ? Math.abs(x) + (x > 0 ? " R" : " L") : "0",
+        ];
+      }
+      function drawObs() {
+        const m = obs.KFOE || {},
+          c = conditions(m),
+          old = stale(m);
+        $("category").className = old ? "warn" : c.cat;
+        $("category").textContent = old ? (m.obsTime ? "STALE" : "—") : c.cat;
+        $("age").className = old || metarError ? "warn" : "";
+        $("age").textContent =
+          (metarError ? "Retrying · " : "") +
+          (m.obsTime
+            ? z(m.obsTime * 1000) +
+              " · " +
+              Math.max(0, Math.floor((Date.now() / 1000 - m.obsTime) / 60)) +
+              "m ago"
+            : "No report");
+        if (!old && previousCat && previousCat !== c.cat)
+          changeUntil = Date.now() + 900000;
+        if (!old) previousCat = c.cat;
+        if (!old && Date.now() < changeUntil) {
+          $("age").className = "warn";
+          $("age").textContent += " · Category changed";
+        }
+        const alt =
+          m.rawOb?.match(/\bA(\d{4})\b/)?.[1] / 100 ||
+          (finite(m.altim) ? m.altim / 33.86389 : NaN);
+        const pa = 1078 + (29.92 - alt) * 1000,
+          da = pa + 120 * (m.temp - 15 + pa * 0.00198);
+        const wind =
+          m.wspd === 0
+            ? "Calm"
+            : !finite(m.wspd)
+              ? "—"
+              : (finite(m.wdir)
+                  ? String(m.wdir).padStart(3, "0") + "°"
+                  : "VRB") +
+                " " +
+                m.wspd +
+                (m.wgst ? "G" + m.wgst : "");
+        $("metrics").innerHTML = [
+          ["Wind · true", wind, "kt"],
+          ["Visibility", c.vis, "SM"],
+          ["Ceiling", c.ceil, "ft AGL"],
+          ["Altimeter", finite(alt) ? alt.toFixed(2) : "—", "inHg"],
+          ["Temperature", fmt(m.temp), "°C"],
+          [
+            "Dewpoint spread",
+            finite(m.temp) && finite(m.dewp)
+              ? fmt(+(m.temp - m.dewp).toFixed(1))
+              : "—",
+            "°C",
+          ],
+        ]
+          .map(
+            ([l, v, u]) =>
+              `<div><label>${l}</label><b>${v} <i>${u}</i></b></div>`,
+          )
+          .join("");
+        $("derived").innerHTML =
+          `<small>Est. DA　${finite(m.temp) ? fmt(Math.round(da)) : "—"} ft</small><small>3h pressure　${m.presTend > 0 ? "+" : ""}${fmt(m.presTend)} hPa</small>`;
+        $("runways").innerHTML =
+          "<tr><th>RWY</th><th>Along</th><th>Cross from</th></tr>" +
+          [
+            ["13", 137],
+            ["31", 317],
+            ["03", 40],
+            ["21", 220],
+          ]
+            .map(([n, d]) => {
+              const [h, x] = old ? ["—", "—"] : components(m, d);
+              return `<tr><td>${n}</td><td>${h}</td><td>${x}</td></tr>`;
+            })
+            .join("");
+        $("raw").textContent = m.rawOb || "METAR unavailable";
+        $("nearby").innerHTML =
+          "<tr><th>ICAO</th><th>Cat.</th><th>ft AGL</th><th>SM</th></tr>" +
+          ids
+            .slice(1)
+            .map((id) => {
+              const r = obs[id],
+                a = conditions(r);
+              return `<tr><td>${id}</td>${stale(r) ? '<td class="warn" colspan="3">' + (r ? "Stale" : "—") + "</td>" : '<td class="' + a.cat + '">' + a.cat + "</td><td>" + a.ceil + "</td><td>" + a.vis + "</td>"}</tr>`;
+            })
+            .join("");
+      }
+      const hour = 3600;
+      function drawTaf() {
+        const t = taf || {},
+          now = Math.floor(Date.now() / 1000),
+          end = now + 24 * hour;
+        const groups = t.fcsts || [],
+          conditional = (f) =>
+            !!f.probability || /TEMPO|PROB/.test(f.fcstChange || "");
+        const normal = groups
+          .filter((f) => !conditional(f))
+          .sort((a, b) => a.timeFrom - b.timeFrom);
+        const current = (s) =>
+          normal.findLast((f) => f.timeFrom <= s && s < f.timeTo);
+        const expired = !t.validTimeTo || t.validTimeTo <= now;
+        $("issued").className = tafError || expired ? "warn" : "";
+        $("issued").textContent =
+          (tafError ? "Retrying · " : "") +
+          (t.rawTAF
+            ? (expired ? "Expired · " : "") +
+              "Issued " +
+              z(Date.parse(t.issueTime)) +
+              " · Ends " +
+              z(t.validTimeTo * 1000)
+            : "No TAF");
+        $("taf").textContent =
+          t.rawTAF?.replace(/\s+(?=FM\d{6}|PROB\d\d|TEMPO|BECMG)/g, "\n") || "";
+        $("conditional").textContent = groups
+          .filter((f) => conditional(f) && f.timeTo > now && f.timeFrom < end)
+          .map((f) =>
+            [
+              f.fcstChange,
+              f.probability ? f.probability + "%" : "",
+              z(f.timeFrom * 1000) + "–" + z(f.timeTo * 1000),
+              f.wxString,
+            ]
+              .filter(Boolean)
+              .join(" "),
+          )
+          .join(" · ");
+        const upcoming = normal.filter(
+          (f) => f.timeFrom > now && f.timeFrom < end,
+        );
+        const next =
+          upcoming.find(
+            (f) => conditions(f).cat !== conditions(current(now)).cat,
+          ) || upcoming[0];
+        const a = conditions(next),
+          mins = next ? Math.ceil((next.timeFrom - now) / 60) : 0;
+        $("headline").textContent = expired
+          ? "No valid forecast"
+          : next
+            ? `${a.cat} at ${z(next.timeFrom * 1000)} · in ${Math.floor(mins / 60)}h ${mins % 60}m · ${a.ceil === "None" ? "No ceiling" : a.ceil + " ft"} / ${a.vis} SM`
+            : "No further prevailing group in this forecast";
+        $("headline").className = next ? a.cat : "";
+        $("timeline").innerHTML = normal
+          .filter((f) => f.timeFrom < end && f.timeTo > now)
+          .map((f) => {
+            const l = Math.max(f.timeFrom, now),
+              w = (Math.min(end, f.timeTo) - l) / 864,
+              cat = conditions(f).cat;
+            return `<div class="${cat}" style="left:${(l - now) / 864}%;width:${w}%" title="${z(f.timeFrom * 1000)} – ${z(f.timeTo * 1000)} ${cat}"><span></span><b>${w > 9 ? cat : ""}</b></div>`;
+          })
+          .join("");
+        $("samples").innerHTML = Array.from({ length: 8 }, (_, i) => {
+          const ts = now + i * 10800,
+            m = conditions(current(ts));
+          return `<div><small>${z(ts * 1000).replace(":", "")}</small><b class="${m.cat}">${m.ceil}</b>${m.vis}</div>`;
+        }).join("");
+      }
+      function clock() {
+        const now = new Date();
+        $("zulu").textContent = now.toISOString().slice(11, 19) + "Z";
+        $("local").textContent = ct(now) + " CT";
+        $("date").textContent = now.toLocaleDateString("en-US", {
+          timeZone: "America/Chicago",
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+        });
+      }
+      function daylight() {
+        if (!window.SunCalc) {
+          $("sun").textContent = "Solar times unavailable";
+          return;
+        }
+        const t = SunCalc.getTimes(
+          new Date(
+            new Date().toLocaleDateString("sv-SE", {
+              timeZone: "America/Chicago",
+            }) + "T18:00Z",
+          ),
+          ...C,
+        );
+        $("sun").innerHTML = [
+          ["Civil dawn", t.dawn],
+          ["Sunrise", t.sunrise],
+          ["Sunset", t.sunset],
+          ["Civil dusk", t.dusk],
+        ]
+          .map(([l, v]) => `<div><small>${l}</small><b>${ct(v)}</b></div>`)
+          .join("");
+        document.body.classList.toggle(
+          "night",
+          Date.now() < t.dawn || Date.now() > t.dusk,
+        );
+      }
+      async function json(url) {
+        const r = await fetch(url, {
+          cache: "no-store",
+          signal: AbortSignal.timeout(12000),
+        });
+        if (!r.ok) throw Error();
+        return r.json();
+      }
+      async function weather() {
+        try {
+          const data = await json(base + "metar?ids=" + ids.join(","));
+          if (!Array.isArray(data) || !data.some((m) => m.icaoId === "KFOE"))
+            throw Error();
+          for (const m of data)
+            if (
+              ids.includes(m.icaoId) &&
+              m.obsTime >= (obs[m.icaoId]?.obsTime || 0)
+            )
+              obs[m.icaoId] = m;
+          metarError = false;
+        } catch {
+          metarError = true;
+        }
+        drawObs();
+        pins();
+      }
+      async function forecast() {
+        try {
+          const [t] = await json(base + "taf?ids=KFOE");
+          if (!t?.fcsts?.length) throw Error();
+          taf = t;
+          tafError = false;
+        } catch {
+          tafError = true;
+        }
+        drawTaf();
+      }
+      let map,
+        markers,
+        frames = [],
+        layer,
+        loopTimer,
+        index = 0,
+        radarError = false;
+      function pins() {
+        if (!map) return;
+        markers.clearLayers();
+        for (const id of ids) {
+          const m = obs[id];
+          if (!m?.lat || !m.lon) continue;
+          const pos = {
+            KTOP: [45, 22],
+            KFOE: [39, -9],
+            KMCI: [-9, 21],
+            KIXD: [-9, -4],
+            KMHK: [48, 23],
+            KICT: [-8, 14],
+          }[id];
+          const cat = stale(m) ? "UNK" : conditions(m).cat;
+          L.marker(id === "KFOE" ? C : [m.lat, m.lon], {
+            icon: L.divIcon({
+              className: "pin " + cat,
+              iconSize: [10, 10],
+              html: `<i></i><span style="position:absolute;left:${5 - pos[0]}px;top:${5 - pos[1]}px">${id}</span>`,
+            }),
+          })
+            .bindPopup(esc(m.rawOb))
+            .addTo(markers);
+        }
+      }
+      function center() {
+        map.setView(
+          C,
+          Math.min(
+            8,
+            Math.max(5, Math.log2(($("map").clientWidth * 16800) / 256 / 540)),
+          ),
+        );
+      }
+      function setup() {
+        if (!window.L) {
+          $("loop").disabled = $("reset").disabled = true;
+          $("radarTime").textContent = "Unavailable";
+          $("map").textContent = "Map library unavailable";
+          return;
+        }
+        map = L.map("map", {
+          zoomSnap: 0.1,
+          scrollWheelZoom: false,
+          minZoom: 4,
+          maxZoom: 9,
+          attributionControl: true,
+        });
+        center();
+        map.attributionControl.setPrefix(false);
+        L.tileLayer("https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png", {
+          attribution: "© OpenStreetMap · CARTO",
+          maxZoom: 19,
+        })
+          .on("tileerror", () => {
+            $("mapStatus").textContent = "Base map incomplete";
+          })
+          .addTo(map);
+        markers = L.layerGroup().addTo(map);
+        for (const n of [50, 100, 200]) {
+          L.circle(C, {
+            radius: n * 1852,
+            color: "#9bccdf",
+            weight: 1,
+            opacity: 0.58,
+            dashArray: "4 5",
+            fill: false,
+            interactive: false,
+          }).addTo(map);
+          L.marker([C[0] + n / 60, C[1]], {
+            interactive: false,
+            icon: L.divIcon({
+              className: "range",
+              iconSize: [52, 14],
+              html: n + " NM",
+            }),
+          }).addTo(map);
+        }
+        $("reset").onclick = center;
+        new ResizeObserver(() => map.invalidateSize()).observe($("map"));
+        $("loop").onclick = () => {
+          if (loopTimer) {
+            stop();
+            show(frames.length - 1);
+          } else if (frames.length) {
+            $("loop").textContent = "■ Latest";
+            index = -1;
+            loopTimer = setInterval(
+              () => show((index + 1) % frames.length),
+              1500,
+            );
+          }
+        };
+        radar();
+        setInterval(radar, 300000);
+      }
+      function stop() {
+        clearInterval(loopTimer);
+        loopTimer = null;
+        $("loop").textContent = "▷ Loop";
+      }
+      function show(i) {
+        if (!frames[i]) return;
+        index = i;
+        const frame = frames[i];
+        if (layer) map.removeLayer(layer);
+        let missing = false;
+        $("radarTime").textContent = "Loading " + z(frame.time * 1000);
+        layer = L.tileLayer(
+          "https://tilecache.rainviewer.com" +
+            frame.path +
+            "/256/{z}/{x}/{y}/2/1_1.png",
+          { attribution: "RainViewer", maxNativeZoom: 7, opacity: 0.86 },
+        )
+          .on("tileerror", () => {
+            missing = true;
+            $("radarTime").textContent = "Radar incomplete";
+            $("radarTime").className = "warn";
+          })
+          .on("load", () => {
+            const old =
+              radarError || Date.now() / 1000 - frames.at(-1).time > 1500;
+            $("radarTime").className = missing || old ? "warn" : "";
+            $("radarTime").textContent =
+              (missing
+                ? "Incomplete · "
+                : old
+                  ? "Stale · "
+                  : loopTimer
+                    ? "Replay · "
+                    : "Latest · ") + z(frame.time * 1000);
+          })
+          .addTo(map);
+      }
+      async function radar() {
+        try {
+          const d = await json(
+            "https://api.rainviewer.com/public/weather-maps.json",
+          );
+          const f = d.radar.past
+            .filter(
+              (x) => finite(x.time) && /^\/v2\/radar\/[a-z0-9]+$/i.test(x.path),
+            )
+            .slice(-6);
+          if (!f.length) throw Error();
+          frames = f;
+          radarError = false;
+          show(f.length - 1);
+        } catch {
+          radarError = true;
+          stop();
+          $("radarTime").textContent = "Radar unavailable";
+          $("radarTime").className = "warn";
+          if (layer) map.removeLayer(layer);
+        }
+      }
+      clock();
+      setInterval(clock, 1000);
+      weather();
+      forecast();
+      setInterval(weather, 60000);
+      setInterval(forecast, 300000);
+      setInterval(drawTaf, 60000);
+      daylight();
+      setInterval(daylight, 60000);
+      setup();
+      // Reload the wall only after the public page version changes.
+      const version = "airportwall-v2.0.0";
+      setInterval(async () => {
+        try {
+          const r = await fetch(location.href, { cache: "no-store" });
+          const html = await r.text();
+          if (r.ok && html.includes("airportwall-v") && !html.includes(version))
+            location.reload();
+        } catch {}
+      }, 300000);
+    </script>
+  </body>
 </html>
-
