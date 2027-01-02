@@ -422,6 +422,12 @@
           font-size: 1.2em;
         }
       }
+      /* Only restyle the topo tiles. Keep radar and station colors intact. */
+      .usgs-base {
+        filter: grayscale(1) invert(1) contrast(.93) brightness(.83);
+        opacity: .85;
+        mix-blend-mode: screen;
+      }
     </style>
   </head>
   <body>
@@ -850,8 +856,9 @@
         });
         center();
         map.attributionControl.setPrefix(false);
-        L.tileLayer("https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png", {
-          attribution: "© OpenStreetMap · CARTO",
+        L.tileLayer("https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}", {
+          attribution: "USGS · The National Map",
+          className: "usgs-base",
           maxZoom: 19,
         })
           .on("tileerror", () => {
@@ -967,7 +974,7 @@
       setInterval(daylight, 60000);
       setup();
       // Reload the wall only after the public page version changes.
-      const version = "airportwall-v2.0.0";
+      const version = "airportwall-v2.0.1";
       setInterval(async () => {
         try {
           const r = await fetch(location.href, { cache: "no-store" });
