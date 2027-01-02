@@ -281,17 +281,63 @@
       gap:12px;
     }
     .aircraft{padding:0;}
+
+    /* Wall display and narrow embeds */
+    .wrap{padding:1.2vh 1vw;gap:1.2vh}
+    .main{grid-template-columns:minmax(0,37fr) minmax(0,63fr)}
+    .maps,.left,.main{gap:1.2vh}
+    .left,.maps,.card{min-width:0}
+    .left{grid-template-rows:55fr 45fr}
+    header,.station,#clock{display:flex;align-items:center;gap:1em}
+    .station{font-size:clamp(16px,1.45vw,28px);font-weight:600}
+    .station b{font:800 1.24em monospace;color:#71d5ff;letter-spacing:.06em}
+    #clock{font:600 clamp(14px,1.32vw,26px) monospace}
+    #clock span{color:var(--muted);font-size:.82em}
+    #clock b{color:#71d5ff}
+    .card{border-radius:12px;box-shadow:none;padding:1.45vh 1.15vw}
+    .card.aircraft{padding:0}
+    .card h2{letter-spacing:.13em;text-transform:uppercase;color:#b2c8dc;font-size:clamp(12px,.95vw,20px);margin-bottom:.85vh}
+    .metarTop,.metarRaw,.kvTable{padding:0;background:none;border:none;border-radius:0;margin-bottom:.8vh}
+    .dot{width:.62em;height:.62em}
+    .ageBadge{font-size:clamp(13px,1vw,20px);font-weight:500;color:var(--muted)}
+    .metarRaw,.tafBlock{font-size:clamp(13px,min(1.18vw,1.78vh),30px);font-weight:600;line-height:1.38}
+    .kvTable,.tafBlock{overflow:auto;mask-image:none;margin:0}
+    .kvRow{grid-template-columns:35% 1fr;gap:4px;padding:.35vh 0}
+    .kvLabel,.kvValue{font-size:clamp(13px,min(1.18vw,1.87vh),32px);text-align:left;font-weight:500;color:var(--muted)}
+    .kvValue{text-align:right;white-space:normal;color:var(--text);font-weight:650}
+    .obsLine{display:none}
+    .tafHeader{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:.6vh}
+    .tafHeader .small{font-size:clamp(11px,.88vw,18px)}
+    .tafLine{margin-bottom:.4vh}
+    .maps .card:first-child{padding:.85vh}
+    .maps h2{margin:.4vh .5vw .9vh}
+    iframe{border-radius:8px}
+    @media(max-width:850px),(max-aspect-ratio:11/10),(max-height:560px){
+      html,body{height:auto;overflow:auto}
+      .wrap,.main,.left,.maps{height:auto;display:flex;flex-direction:column;gap:10px}
+      .wrap{padding:10px}
+      .card{padding:14px}
+      .kvRow{padding:7px 0}
+      .maps .card:first-child{height:clamp(310px,68vw,580px)}
+      .aircraft{height:clamp(290px,94vw,460px)}
+      #clock{flex-wrap:wrap;justify-content:end;gap:6px}
+      .station{gap:8px;flex-wrap:wrap}
+      .station,#clock{max-width:48%}
+      #clock span{display:none}
+      .tafHeader{flex-wrap:wrap;gap:0}
+      .tafBlock{padding-top:8px}
+    }
+    .tafBar{height:auto;background:none;border:0;padding:0;gap:4px}
+    .tafSeg{height:auto;border-radius:0;background:none;text-align:center;font:600 clamp(10px,.91vw,18px) monospace}
+    .tafSeg::after{content:"";display:block;background:currentColor;border-radius:2px;height:5px;margin-top:6px}
   </style>
 </head>
 
 <body>
   <div class="wrap">
     <header>
-      <div>
-        <div class="title">KFOE — Forbes Field</div>
-        <div class="subtitle">METAR/TAF + Radar (Windy) + Aircraft • Auto-refresh</div>
-      </div>
-      <div class="subtitle" id="clock"></div>
+      <div class="station"><b>KFOE</b> Forbes Field</div>
+      <div id="clock"></div>
     </header>
 
     <div class="main">
@@ -348,14 +394,14 @@
         <!-- TAF -->
         <div class="card">
           <div class="tafHeader">
-            <h2>TAF (Raw with Line Breaks + Colors)</h2>
+            <h2>TAF</h2>
             <div class="small" id="tafmeta">Loading…</div>
           </div>
 
           <div id="tafBlock" class="tafBlock mono cat-unk">Loading…</div>
 
           <div class="tafBarWrap">
-            <div class="tafBarLabel" id="tafBarLabel">Next 24h:</div>
+            <div class="tafBarLabel" id="tafBarLabel">Flight category · 3-hour samples (UTC)</div>
             <div class="tafBar" id="tafBar" aria-label="TAF 24 hour flight category bar"></div>
           </div>
         </div>
@@ -363,8 +409,8 @@
 
       <div class="maps">
         <div class="card">
-          <h2>Radar / Weather Map (Windy embed)</h2>
-          <iframe id="windyRadar" title="Windy Radar"></iframe>
+          <h2>Precipitation forecast · Windy</h2>
+          <iframe id="windyRadar" title="Windy precipitation forecast"></iframe>
         </div>
         <div class="card aircraft">
           <iframe title="Aircraft up now" src="./aircraft.html"></iframe>
@@ -399,7 +445,10 @@ const $ = (id) => document.getElementById(id);
 
 function setClock() {
   const el = $("clock");
-  if (el) el.textContent = new Date().toLocaleString();
+  const now = new Date();
+  const local = now.toLocaleTimeString("en-GB", {timeZone:"America/Chicago",hour:"2-digit",minute:"2-digit"});
+  const date = now.toLocaleDateString("en-US",{timeZone:"America/Chicago",weekday:"short",month:"short",day:"numeric"});
+  el.innerHTML = `<span>${date}</span> ${local} CT <b>${now.toISOString().slice(11,16)}Z</b>`;
 }
 
 function escapeHTML(s){
@@ -449,18 +498,18 @@ function refreshAgeOnly(){
 
 function formatLocalTimeWithTZFromMs(ms){
   if (!Number.isFinite(ms)) return "—";
-  return new Date(ms).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit", timeZoneName:"short" });
+  return new Date(ms).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit", hourCycle:"h23", timeZoneName:"short", timeZone:"America/Chicago" });
 }
 
 function formatObsLineFromMs(ms){
   if (!Number.isFinite(ms)) return "—";
-  return new Date(ms).toLocaleString([], { month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", timeZoneName:"short" });
+  return new Date(ms).toLocaleString([], { month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23", timeZoneName:"short", timeZone:"America/Chicago" });
 }
 
 function formatMaybeISOorEpoch(x){
   const ms = parseTimeToMs(x);
   if (ms == null) return String(x ?? "—");
-  return new Date(ms).toLocaleString([], { month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", timeZoneName:"short" });
+  return new Date(ms).toLocaleString([], { month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23", timeZoneName:"short", timeZone:"America/Chicago" });
 }
 
 function safe(v, fallback="—"){
@@ -745,8 +794,8 @@ async function loadTaf(){
     const validFrom = (Number.isFinite(Number(t.validTimeFrom)) ? Number(t.validTimeFrom) * 1000 : parseTimeToMs(t.validTimeFrom));
     const validTo   = (Number.isFinite(Number(t.validTimeTo))   ? Number(t.validTimeTo)   * 1000 : parseTimeToMs(t.validTimeTo));
 
-    tafmeta.textContent =
-      `Issued: ${formatMaybeISOorEpoch(issue)} • Valid: ${formatMaybeISOorEpoch(validFrom)}–${formatMaybeISOorEpoch(validTo)}`;
+    const utc = ms => Number.isFinite(ms) ? new Date(ms).toISOString().slice(8,16).replace("T"," ")+"Z" : "—";
+    tafmeta.textContent = `Issued ${utc(parseTimeToMs(issue))} · Valid ${utc(validFrom)} – ${utc(validTo)}`;
 
     const raw = String(t.rawTAF || t.rawOb || t.raw || t.text || "").trim();
     const lines = splitTafIntoLines(raw);
@@ -777,7 +826,7 @@ async function loadTaf(){
     tafBlock.innerHTML = htmlLines.join("");
 
     // Build 8 × 3-hour segments for Next 24h
-    tafBarLabel.textContent = "Next 24h:";
+    tafBarLabel.textContent = "Flight category · 3-hour samples (UTC)";
     tafBar.innerHTML = "";
 
     const now = Date.now();
@@ -796,11 +845,12 @@ async function loadTaf(){
       const a = startMs + i*segMs;
       const b = a + segMs;
 
-      const f = findFcstForTime(fcsts, a);
+      const f = a < endMs ? findFcstForTime(fcsts, a) : null;
       const cat = fcstCategory(f);
 
       const seg = document.createElement("div");
-      seg.className = `tafSeg ${segClass(cat)}`;
+      seg.className = `tafSeg ${catClass(cat)}`;
+      seg.textContent = new Date(a).toISOString().slice(11,16).replace(":","");
       seg.title = `${prettyRangeLabel(a,b)} • ${cat}`;
       tafBar.appendChild(seg);
     }
@@ -810,7 +860,7 @@ async function loadTaf(){
     tafBlock.className = "tafBlock mono error";
     tafBlock.textContent = `ERROR loading TAF: ${e.message}`;
     tafBar.innerHTML = "";
-    tafBarLabel.textContent = "Next 24h:";
+    tafBarLabel.textContent = "Flight category · 3-hour samples (UTC)";
   }
 }
 
