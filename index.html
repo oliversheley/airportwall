@@ -1,897 +1,1149 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>KFOE Field Conditions & Weather</title>
-
-  <style>
-    :root{
-      --bg:#0b0f14;
-      --card:#111823;
-      --text:#e8eef6;
-      --muted:#9fb0c3;
-      --accent:#57a6ff;
-
-      --vfr:#2bdc4f;
-      --mvfr:#4aa3ff;
-      --ifr:#ff4d4d;     /* RED */
-      --lifr:#c84dff;    /* MAGENTA */
-      --unk:#6f7d8f;
-
-      --age:#ff9a3d;
-      --divider:rgba(255,255,255,0.08);
-    }
-
-    *{ box-sizing:border-box; }
-    html, body{ height:100%; overflow:hidden; }
-    body{
-      margin:0;
-      font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
-      background:var(--bg);
-      color:var(--text);
-    }
-
-    .wrap{
-      height:100vh;
-      display:grid;
-      grid-template-rows:auto 1fr;
-      gap:12px;
-      padding:16px;
-      min-height:0;
-    }
-
-    header{
-      display:flex;
-      align-items:baseline;
-      justify-content:space-between;
-      gap:16px;
-    }
-
-    .title{
-      font-size:clamp(22px, 1.8vw, 30px);
-      font-weight:800;
-      letter-spacing:0.2px;
-    }
-    .subtitle{
-      color:var(--muted);
-      font-size:clamp(12px, 0.9vw, 14px);
-      margin-top:2px;
-    }
-
-    /* ===== Layout: left 1/3 (metar+taf), right 2/3 (windy) ===== */
-    .main{
-      height:100%;
-      min-height:0;
-      display:grid;
-      grid-template-columns: 1fr 2fr; /* 1/3 : 2/3 */
-      gap:12px;
-    }
-
-    .left{
-      min-height:0;
-      display:grid;
-      grid-template-rows: 1.05fr 0.95fr;
-      gap:12px;
-    }
-
-    .card{
-      background:var(--card);
-      border:1px solid rgba(255,255,255,0.06);
-      border-radius:16px;
-      padding:14px;
-      overflow:hidden;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.25);
-      min-height:0;
-      display:flex;
-      flex-direction:column;
-    }
-
-    .card h2{
-      margin:0 0 10px 0;
-      font-size:clamp(14px, 1vw, 16px);
-      color:var(--muted);
-      font-weight:700;
-      letter-spacing:0.3px;
-      flex:0 0 auto;
-    }
-
-    iframe{
-      width:100%;
-      flex:1;
-      min-height:0;
-      border:0;
-      border-radius:12px;
-      background:#000;
-    }
-
-    .small{ color:var(--muted); font-size:12px; }
-    .accent{ color:var(--accent); font-weight:800; }
-    .mono{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; }
-
-    .cat-vfr{ color:var(--vfr); }
-    .cat-mvfr{ color:var(--mvfr); }
-    .cat-ifr{ color:var(--ifr); }
-    .cat-lifr{ color:var(--lifr); }
-    .cat-unk{ color:#d7e3f3; }
-    .error{ color:#ff6b6b; font-weight:900; }
-
-    /* hazard highlight (RED) */
-    .haz-red{
-      color: var(--ifr);
-      font-weight: 1000;
-    }
-
-    /* ===== METAR ===== */
-    .metarTop{
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      padding:10px 12px;
-      border-radius:14px;
-      background:rgba(255,255,255,0.03);
-      border:1px solid rgba(255,255,255,0.06);
-      margin-bottom:10px;
-      flex:0 0 auto;
-    }
-    .catBadge{
-      display:flex;
-      align-items:center;
-      gap:10px;
-      font-weight:900;
-      font-size:clamp(18px, 1.55vw, 24px);
-      letter-spacing:0.4px;
-    }
-    .dot{
-      width:22px;
-      height:22px;
-      border-radius:999px;
-      box-shadow: 0 0 0 3px rgba(255,255,255,0.06) inset;
-    }
-    .ageBadge{
-      font-weight:900;
-      font-size:clamp(16px, 1.35vw, 22px);
-      color:var(--age);
-      white-space:nowrap;
-    }
-
-    .metarRaw{
-      font-size:clamp(12px, 0.95vw, 15px);
-      font-weight:900;
-      padding:10px 12px;
-      border-radius:14px;
-      background:rgba(255,255,255,0.02);
-      border:1px solid rgba(255,255,255,0.06);
-      margin-bottom:10px;
-      line-height:1.25;
-      white-space:pre-wrap;
-      word-break:break-word;
-      flex:0 0 auto;
-    }
-
-    .kvTable{
-      border-radius:16px;
-      background:rgba(255,255,255,0.02);
-      border:1px solid rgba(255,255,255,0.06);
-      overflow:hidden;
-      flex:1 1 auto;
-      min-height:0;
-      display:flex;
-      flex-direction:column;
-    }
-
-    .kvRow{
-      display:grid;
-      grid-template-columns: 1fr 1fr;
-      gap:10px;
-      padding:clamp(6px, 0.7vh, 10px) 12px;
-      border-top:1px solid var(--divider);
-      align-items:center;
-      flex: 1 0 auto;
-      min-height:0;
-    }
-    .kvRow:first-child{ border-top:none; }
-
-    .kvLabel{
-      color:rgba(255,255,255,0.92);
-      font-size:clamp(12px, 0.9vw, 15px);
-      font-weight:800;
-      text-align:center;
-      line-height:1.1;
-    }
-    .kvValue{
-      color:var(--mvfr);
-      font-size:clamp(12px, 0.95vw, 16px);
-      font-weight:900;
-      text-align:center;
-      letter-spacing:0.2px;
-      line-height:1.1;
-      white-space:nowrap;
-    }
-
-    .obsLine{
-      margin-top:8px;
-      flex:0 0 auto;
-      font-size:12px;
-      color:var(--muted);
-    }
-
-    /* ===== TAF ===== */
-    .tafHeader{ flex:0 0 auto; }
-
-    .tafBlock{
-      flex:1 1 auto;
-      min-height:0;
-      white-space:pre-wrap;
-      word-break:break-word;
-      font-size:clamp(12px, 0.95vw, 14px);
-      line-height:1.35;
-      overflow:hidden;
-      padding-top:2px;
-
-      -webkit-mask-image: linear-gradient(to bottom, #000 90%, transparent);
-      mask-image: linear-gradient(to bottom, #000 90%, transparent);
-    }
-    .tafLine{ display:block; padding:2px 0; }
-
-    /* ===== TAF timeline bar (8 x 3-hour blocks) ===== */
-    .tafBarWrap{
-      flex:0 0 auto;
-      margin-top:10px;
-    }
-    .tafBarLabel{
-      display:flex;
-      justify-content:space-between;
-      align-items:center;
-      gap:10px;
-      font-size:12px;
-      color:var(--muted);
-      margin-bottom:6px;
-      white-space:nowrap;
-      overflow:hidden;
-      text-overflow:ellipsis;
-    }
-    .tafBar{
-      position:relative;
-      height:14px;
-      border-radius:10px;
-      overflow:hidden;
-      border:1px solid rgba(255,255,255,0.10);
-      background:rgba(255,255,255,0.04);
-      display:flex;
-      gap:6px;
-      padding:2px;
-    }
-    .tafSeg{
-      height:100%;
-      border-radius:8px;
-      min-width:0;
-      flex: 1 1 0;
-      opacity:0.95;
-    }
-    .seg-vfr{ background:var(--vfr); }
-    .seg-mvfr{ background:var(--mvfr); }
-    .seg-ifr{ background:var(--ifr); }
-    .seg-lifr{ background:var(--lifr); }
-    .seg-unk{ background:var(--unk); }
-    .maps{
-      display:grid;
-      grid-template-rows:minmax(0, 2fr) minmax(0, 1fr);
-      min-height:0;
-      gap:12px;
-    }
-    .aircraft{padding:0;}
-
-    /* Wall display and narrow embeds */
-    .wrap{padding:1.2vh 1vw;gap:1.2vh}
-    .main{grid-template-columns:minmax(0,37fr) minmax(0,63fr)}
-    .maps,.left,.main{gap:1.2vh}
-    .left,.maps,.card{min-width:0}
-    .left{grid-template-rows:55fr 45fr}
-    header,.station,#clock{display:flex;align-items:center;gap:1em}
-    .station{font-size:clamp(16px,1.45vw,28px);font-weight:600}
-    .station b{font:800 1.24em monospace;color:#71d5ff;letter-spacing:.06em}
-    #clock{font:600 clamp(14px,1.32vw,26px) monospace}
-    #clock span{color:var(--muted);font-size:.82em}
-    #clock b{color:#71d5ff}
-    .card{border-radius:12px;box-shadow:none;padding:1.45vh 1.15vw}
-    .card.aircraft{padding:0}
-    .card h2{letter-spacing:.13em;text-transform:uppercase;color:#b2c8dc;font-size:clamp(12px,.95vw,20px);margin-bottom:.85vh}
-    .metarTop,.metarRaw,.kvTable{padding:0;background:none;border:none;border-radius:0;margin-bottom:.8vh}
-    .dot{width:.62em;height:.62em}
-    .ageBadge{font-size:clamp(13px,1vw,20px);font-weight:500;color:var(--muted)}
-    .metarRaw,.tafBlock{font-size:clamp(13px,min(1.18vw,1.78vh),30px);font-weight:600;line-height:1.38}
-    .kvTable,.tafBlock{overflow:auto;mask-image:none;margin:0}
-    .kvRow{grid-template-columns:35% 1fr;gap:4px;padding:.35vh 0}
-    .kvLabel,.kvValue{font-size:clamp(13px,min(1.18vw,1.87vh),32px);text-align:left;font-weight:500;color:var(--muted)}
-    .kvValue{text-align:right;white-space:normal;color:var(--text);font-weight:650}
-    .obsLine{display:none}
-    .tafHeader{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:.6vh}
-    .tafHeader .small{font-size:clamp(11px,.88vw,18px)}
-    .tafLine{margin-bottom:.4vh}
-    .maps .card:first-child{padding:.85vh}
-    .maps h2{margin:.4vh .5vw .9vh}
-    iframe{border-radius:8px}
-    @media(max-width:850px),(max-aspect-ratio:11/10),(max-height:560px){
-      html,body{height:auto;overflow:auto}
-      .wrap,.main,.left,.maps{height:auto;display:flex;flex-direction:column;gap:10px}
-      .wrap{padding:10px}
-      .card{padding:14px}
-      .kvRow{padding:7px 0}
-      .maps .card:first-child{height:clamp(310px,68vw,580px)}
-      .aircraft{height:clamp(290px,94vw,460px)}
-      #clock{flex-wrap:wrap;justify-content:end;gap:6px}
-      .station{gap:8px;flex-wrap:wrap}
-      .station,#clock{max-width:48%}
-      #clock span{display:none}
-      .tafHeader{flex-wrap:wrap;gap:0}
-      .tafBlock{padding-top:8px}
-    }
-    .tafBar{height:auto;background:none;border:0;padding:0;gap:4px}
-    .tafSeg{height:auto;border-radius:0;background:none;text-align:center;font:600 clamp(10px,.91vw,18px) monospace}
-    .tafSeg::after{content:"";display:block;background:currentColor;border-radius:2px;height:5px;margin-top:6px}
-  </style>
-</head>
-
-<body>
-  <div class="wrap">
-    <header>
-      <div class="station"><b>KFOE</b> Forbes Field</div>
-      <div id="clock"></div>
-    </header>
-
-    <div class="main">
-      <!-- LEFT 1/3: METAR + TAF -->
-      <div class="left">
-        <!-- METAR -->
-        <div class="card">
-          <h2>METAR</h2>
-
-          <div class="metarTop">
-            <div class="catBadge">
-              <span id="catDot" class="dot" style="background: var(--unk);"></span>
-              <span id="catText" class="cat-unk">—</span>
-            </div>
-            <div id="ageBadge" class="ageBadge">—</div>
-          </div>
-
-          <div id="metarraw" class="metarRaw mono cat-unk">Loading…</div>
-
-          <div class="kvTable">
-            <div class="kvRow">
-              <div class="kvLabel">Time</div>
-              <div class="kvValue" id="m_time">—</div>
-            </div>
-            <div class="kvRow">
-              <div class="kvLabel">Wind</div>
-              <div class="kvValue" id="m_wind">—</div>
-            </div>
-            <div class="kvRow">
-              <div class="kvLabel">Visibility</div>
-              <div class="kvValue" id="m_vis">—</div>
-            </div>
-            <div class="kvRow">
-              <div class="kvLabel">Clouds (AGL)</div>
-              <div class="kvValue" id="m_clouds">—</div>
-            </div>
-            <div class="kvRow">
-              <div class="kvLabel">Temperature</div>
-              <div class="kvValue" id="m_temp">—</div>
-            </div>
-            <div class="kvRow">
-              <div class="kvLabel">Dewpoint</div>
-              <div class="kvValue" id="m_dew">—</div>
-            </div>
-            <div class="kvRow">
-              <div class="kvLabel">Altimeter</div>
-              <div class="kvValue" id="m_alt">—</div>
-            </div>
-          </div>
-
-          <div class="obsLine">Obs time: <span class="accent" id="obstime">—</span></div>
-        </div>
-
-        <!-- TAF -->
-        <div class="card">
-          <div class="tafHeader">
-            <h2>TAF</h2>
-            <div class="small" id="tafmeta">Loading…</div>
-          </div>
-
-          <div id="tafBlock" class="tafBlock mono cat-unk">Loading…</div>
-
-          <div class="tafBarWrap">
-            <div class="tafBarLabel" id="tafBarLabel">Flight category · 3-hour samples (UTC)</div>
-            <div class="tafBar" id="tafBar" aria-label="TAF 24 hour flight category bar"></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="maps">
-        <div class="card">
-          <h2>Precipitation forecast · Windy</h2>
-          <iframe id="windyRadar" title="Windy precipitation forecast"></iframe>
-        </div>
-        <div class="card aircraft">
-          <iframe title="Aircraft up now" src="./aircraft.html"></iframe>
-        </div>
-      </div>
-    </div>
-  </div>
-
-<script>
-"use strict";
-
-/* ====== CONFIG ====== */
-const STATION = "KFOE";
-const PROXY_BASE = "https://kfoe-awc-proxy.oliversheley.workers.dev";
-
-// Marker/detail point (KFOE)
-const DETAIL_LAT = 38.95083;
-const DETAIL_LON = -95.66361;
-
-// Map center point (zoomed-out focus)
-const CENTER_LAT = 39.10;
-const CENTER_LON = -95.80;
-
-// Zoom: smaller = more zoomed out (try 7–10)
-const WINDY_ZOOM = 4;
-
-/* ====== STATE ====== */
-let lastObsMs = null;
-
-/* ====== HELPERS ====== */
-const $ = (id) => document.getElementById(id);
-
-function setClock() {
-  const el = $("clock");
-  const now = new Date();
-  const local = now.toLocaleTimeString("en-GB", {timeZone:"America/Chicago",hour:"2-digit",minute:"2-digit"});
-  const date = now.toLocaleDateString("en-US",{timeZone:"America/Chicago",weekday:"short",month:"short",day:"numeric"});
-  el.innerHTML = `<span>${date}</span> ${local} CT <b>${now.toISOString().slice(11,16)}Z</b>`;
-}
-
-function escapeHTML(s){
-  return String(s ?? "")
-    .replaceAll("&","&amp;")
-    .replaceAll("<","&lt;")
-    .replaceAll(">","&gt;")
-    .replaceAll('"',"&quot;")
-    .replaceAll("'","&#39;");
-}
-
-function parseTimeToMs(t){
-  if (t == null) return null;
-  if (typeof t === "number" && Number.isFinite(t)){
-    if (t > 1e12) return t;
-    if (t > 1e9)  return t * 1000;
-    return null;
-  }
-  if (typeof t === "string"){
-    const s = t.trim();
-    if (/^\d{9,16}$/.test(s)){
-      const n = Number(s);
-      if (!Number.isFinite(n)) return null;
-      if (n > 1e12) return n;
-      if (n > 1e9)  return n * 1000;
-    }
-    const ms = Date.parse(s);
-    return Number.isFinite(ms) ? ms : null;
-  }
-  return null;
-}
-
-function computeAgeMinutesFromMs(ms){
-  if (!Number.isFinite(ms)) return null;
-  const diff = Date.now() - ms;
-  if (!Number.isFinite(diff) || diff < 0) return null;
-  const mins = Math.round(diff / 60000);
-  if (mins > 24 * 60 * 7) return null;
-  return mins;
-}
-
-function refreshAgeOnly(){
-  const mins = computeAgeMinutesFromMs(lastObsMs);
-  const el = $("ageBadge");
-  if (el) el.textContent = (mins == null) ? "—" : `${mins}m ago`;
-}
-
-function formatLocalTimeWithTZFromMs(ms){
-  if (!Number.isFinite(ms)) return "—";
-  return new Date(ms).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit", hourCycle:"h23", timeZoneName:"short", timeZone:"America/Chicago" });
-}
-
-function formatObsLineFromMs(ms){
-  if (!Number.isFinite(ms)) return "—";
-  return new Date(ms).toLocaleString([], { month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23", timeZoneName:"short", timeZone:"America/Chicago" });
-}
-
-function formatMaybeISOorEpoch(x){
-  const ms = parseTimeToMs(x);
-  if (ms == null) return String(x ?? "—");
-  return new Date(ms).toLocaleString([], { month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23", timeZoneName:"short", timeZone:"America/Chicago" });
-}
-
-function safe(v, fallback="—"){
-  return (v === undefined || v === null || v === "") ? fallback : v;
-}
-
-function catClass(cat){
-  switch (String(cat || "").toUpperCase()){
-    case "VFR":  return "cat-vfr";
-    case "MVFR": return "cat-mvfr";
-    case "IFR":  return "cat-ifr";
-    case "LIFR": return "cat-lifr";
-    default:     return "cat-unk";
-  }
-}
-function catColorVar(cat){
-  switch (String(cat || "").toUpperCase()){
-    case "VFR":  return "var(--vfr)";
-    case "MVFR": return "var(--mvfr)";
-    case "IFR":  return "var(--ifr)";
-    case "LIFR": return "var(--lifr)";
-    default:     return "var(--unk)";
-  }
-}
-
-async function fetchJSON(path){
-  const url = `${PROXY_BASE}${path}`;
-  const res = await fetch(url, { cache:"no-store" });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-  return res.json();
-}
-
-/* ====== Windy URL ====== */
-function buildWindyUrl(){
-  return "https://embed.windy.com/embed2.html" +
-    `?lat=${encodeURIComponent(CENTER_LAT)}` +
-    `&lon=${encodeURIComponent(CENTER_LON)}` +
-    `&detailLat=${encodeURIComponent(DETAIL_LAT)}` +
-    `&detailLon=${encodeURIComponent(DETAIL_LON)}` +
-    "&width=100%&height=100%" +
-    `&zoom=${encodeURIComponent(WINDY_ZOOM)}` +
-    "&level=surface" +
-    "&overlay=rain" +
-    "&product=ecmwf" +
-    "&menu=&message=true&marker=true" +
-    "&calendar=now&pressure=true" +
-    "&type=map&location=coordinates&detail=true" +
-    "&metricWind=default&metricTemp=default&radarRange=-1";
-}
-
-/* ====== Flight category compute from vis/ceiling ====== */
-function parseVisSm(v){
-  if (v == null) return null;
-  if (typeof v === "number" && Number.isFinite(v)) return v;
-  const s = String(v).trim();
-  if (!s) return null;
-  if (s === "6+" || s.startsWith("6+")) return 10;
-  const n = parseFloat(s);
-  return Number.isFinite(n) ? n : null;
-}
-
-function calcCeilingFt(clouds){
-  if (!Array.isArray(clouds) || !clouds.length) return null;
-  const candidates = clouds
-    .map(c => ({
-      cover: String(c.cover||"").toUpperCase(),
-      base: Number.isFinite(c.base) ? c.base : null
-    }))
-    .filter(c => c.base != null && ["BKN","OVC","VV"].includes(c.cover))
-    .sort((a,b)=>a.base-b.base);
-  return candidates.length ? candidates[0].base : null;
-}
-
-function catFromCeilVis(ceilFt, visSm){
-  // If both missing → UNK
-  if (ceilFt == null && visSm == null) return "UNK";
-
-  const c = (ceilFt == null) ? Infinity : ceilFt;
-  const v = (visSm == null) ? Infinity : visSm;
-
-  // Standard thresholds
-  if (c < 500 || v < 1) return "LIFR";
-  if (c < 1000 || v < 3) return "IFR";
-  if (c < 3000 || v <= 5) return "MVFR";
-  return "VFR";
-}
-
-/* ===== METAR helpers ===== */
-function cloudPhrase(clouds){
-  if (!Array.isArray(clouds) || !clouds.length) return "Clear";
-  const sorted = clouds.filter(c=>Number.isFinite(c.base)).sort((a,b)=>a.base-b.base);
-  if (!sorted.length) return "—";
-  const pick = sorted.find(c => ["OVC","BKN","VV"].includes(String(c.cover||"").toUpperCase())) || sorted[0];
-  const cover = String(pick.cover||"").toUpperCase();
-  const base = pick.base;
-  const coverWord = ({OVC:"Overcast",BKN:"Broken",SCT:"Scattered",FEW:"Few",VV:"Vertical Vis"})[cover] || cover;
-  return `${coverWord} ${base.toLocaleString()}′`;
-}
-
-function cToF(c){ return Number.isFinite(c) ? (c * 9/5) + 32 : null; }
-
-function parseAltimeterInHg(alt){
-  if (alt == null) return null;
-  const n = Number(alt);
-  if (!Number.isFinite(n)) return null;
-  if (n >= 20 && n <= 35) return n;
-  if (n >= 2000 && n <= 3500) return n / 100;
-  if (n >= 800 && n <= 1100) return n * 0.029529983;
-  return null;
-}
-
-// Highlight: FZRA / FZDZ / FZFG and VIS <= 1/4SM patterns in the raw METAR
-function highlightMetarRaw(raw, visSmMaybe){
-  let html = escapeHTML(raw);
-
-  // Freeze hazards
-  html = html.replace(/\b(FZRA|FZDZ|FZFG)\b/g, `<span class="haz-red">$1</span>`);
-
-  // Visibility 1/4SM or less common tokens
-  html = html.replace(/\b(M?1\/4SM|1\/8SM|0SM|M1\/8SM|M1\/4SM)\b/g, `<span class="haz-red">$1</span>`);
-
-  // If decoded vis <= 0.25, highlight ANY "SM" token occurrence as extra (optional, safe)
-  if (Number.isFinite(visSmMaybe) && visSmMaybe <= 0.25){
-    html = html.replace(/\b(\d+\s*)?SM\b/g, (m)=>`<span class="haz-red">${m}</span>`);
-  }
-  return html;
-}
-
-async function loadMetar(){
-  const metarraw = $("metarraw");
-  try{
-    const arr = await fetchJSON(`/metar?ids=${encodeURIComponent(STATION)}`);
-    const m = (Array.isArray(arr) && arr.length) ? arr[0] : null;
-    if (!m) throw new Error("No METAR returned");
-
-    const raw = safe(m.rawOb || m.raw || m.text, JSON.stringify(m, null, 2));
-    const cat = String(m.fltCat || "UNK").toUpperCase();
-
-    $("catText").textContent = cat;
-    $("catText").className = catClass(cat);
-    $("catDot").style.background = catColorVar(cat);
-
-    const obs = m.obsTime || m.reportTime || m.time;
-    lastObsMs = parseTimeToMs(obs);
-    $("obstime").textContent = formatObsLineFromMs(lastObsMs);
-    refreshAgeOnly();
-
-    // decoded visibility for hazard highlight
-    const visSm = parseVisSm(m.visib);
-
-    metarraw.className = "metarRaw mono " + catClass(cat);
-    metarraw.innerHTML = highlightMetarRaw(raw, visSm);
-
-    $("m_time").textContent = formatLocalTimeWithTZFromMs(lastObsMs);
-
-    const windTxt = (m.wdir != null && m.wspd != null)
-      ? `${String(m.wdir).padStart(3,"0")}° at ${m.wspd}${m.wgst ? " - " + m.wgst : ""} kts`
-      : "—";
-    $("m_wind").textContent = windTxt;
-
-    let visTxt = "—";
-    if (m.visib != null){
-      const s = String(m.visib);
-      if (/^6\+/.test(s) || s === "6+") visTxt = "10+ sm";
-      else visTxt = `${s} sm`;
-    }
-    $("m_vis").textContent = visTxt;
-
-    // If vis <= 0.25 → make the VIS value red
-    if (Number.isFinite(visSm) && visSm <= 0.25){
-      $("m_vis").classList.add("haz-red");
-    } else {
-      $("m_vis").classList.remove("haz-red");
-    }
-
-    $("m_clouds").textContent = cloudPhrase(m.clouds);
-
-    const tC = Number.isFinite(m.temp) ? m.temp : null;
-    const dC = Number.isFinite(m.dewp) ? m.dewp : null;
-    const tF = (tC == null) ? null : cToF(tC);
-    const dF = (dC == null) ? null : cToF(dC);
-
-    $("m_temp").textContent = (tC == null || tF == null) ? "—" : `${tC.toFixed(1)}°C (${Math.round(tF)}°F)`;
-    $("m_dew").textContent  = (dC == null || dF == null) ? "—" : `${dC.toFixed(1)}°C (${Math.round(dF)}°F)`;
-
-    const altInHg = parseAltimeterInHg(m.altim);
-    $("m_alt").textContent = (altInHg == null) ? "—" : `${altInHg.toFixed(2)} inHg`;
-
-  } catch(e){
-    $("catText").textContent = "—";
-    $("catText").className = "cat-unk";
-    $("catDot").style.background = "var(--unk)";
-    $("ageBadge").textContent = "—";
-    $("obstime").textContent = "—";
-
-    if (metarraw){
-      metarraw.className = "metarRaw mono error";
-      metarraw.textContent = `ERROR loading METAR: ${e.message}`;
-    }
-    lastObsMs = null;
-  }
-}
-
-/* ===== TAF rendering with colored lines + 3h segments bar ===== */
-
-function splitTafIntoLines(rawTAF){
-  // Put newlines before FMxxxxxx, TEMPO ddhh/ddhh, BECMG ddhh/ddhh, PROBxx ddhh/ddhh
-  // Keep it raw-ish (minimal formatting) like you requested.
-  const s = String(rawTAF || "").trim();
-  if (!s) return [];
-  const withBreaks = s.replace(/\s+(FM\d{6}|TEMPO\s+\d{4}\/\d{4}|BECMG\s+\d{4}\/\d{4}|PROB\d{2}\s+\d{4}\/\d{4})/g, "\n$1");
-  return withBreaks.split("\n").map(x=>x.trim()).filter(Boolean);
-}
-
-function buildFcstQueues(fcsts){
-  const q = {
-    BASE: [],
-    FM: [],
-    TEMPO: [],
-    BECMG: [],
-    PROB: [],
-    OTHER: []
-  };
-  for (const f of (Array.isArray(fcsts) ? fcsts : [])){
-    const ch = String(f.fcstChange || "").toUpperCase();
-    if (!ch) q.BASE.push(f);
-    else if (ch === "FM") q.FM.push(f);
-    else if (ch === "TEMPO") q.TEMPO.push(f);
-    else if (ch === "BECMG") q.BECMG.push(f);
-    else if (ch.startsWith("PROB")) q.PROB.push(f);
-    else q.OTHER.push(f);
-  }
-  return q;
-}
-
-function fcstCategory(fcst){
-  if (!fcst) return "UNK";
-  const ceil = calcCeilingFt(fcst.clouds);
-  const vis  = parseVisSm(fcst.visib);
-  return catFromCeilVis(ceil, vis);
-}
-
-function findFcstForTime(fcsts, tMs){
-  // fcsts are epoch seconds; find one that covers tMs
-  const tSec = Math.floor(tMs / 1000);
-  for (const f of (Array.isArray(fcsts) ? fcsts : [])){
-    const a = Number(f.timeFrom);
-    const b = Number(f.timeTo);
-    if (Number.isFinite(a) && Number.isFinite(b) && tSec >= a && tSec < b) return f;
-  }
-  return null;
-}
-
-function segClass(cat){
-  switch (String(cat||"").toUpperCase()){
-    case "VFR": return "seg-vfr";
-    case "MVFR": return "seg-mvfr";
-    case "IFR": return "seg-ifr";
-    case "LIFR": return "seg-lifr";
-    default: return "seg-unk";
-  }
-}
-
-function prettyRangeLabel(startMs, endMs){
-  const a = new Date(startMs).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" });
-  const b = new Date(endMs).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" });
-  return `${a}–${b}`;
-}
-
-async function loadTaf(){
-  const tafmeta = $("tafmeta");
-  const tafBlock = $("tafBlock");
-  const tafBar = $("tafBar");
-  const tafBarLabel = $("tafBarLabel");
-
-  try{
-    const arr = await fetchJSON(`/taf?ids=${encodeURIComponent(STATION)}`);
-    const t = (Array.isArray(arr) && arr.length) ? arr[0] : null;
-    if (!t) throw new Error("No TAF returned");
-
-    const issue = t.issueTime || t.bulletinTime || t.dbPopTime;
-    const validFrom = (Number.isFinite(Number(t.validTimeFrom)) ? Number(t.validTimeFrom) * 1000 : parseTimeToMs(t.validTimeFrom));
-    const validTo   = (Number.isFinite(Number(t.validTimeTo))   ? Number(t.validTimeTo)   * 1000 : parseTimeToMs(t.validTimeTo));
-
-    const utc = ms => Number.isFinite(ms) ? new Date(ms).toISOString().slice(8,16).replace("T"," ")+"Z" : "—";
-    tafmeta.textContent = `Issued ${utc(parseTimeToMs(issue))} · Valid ${utc(validFrom)} – ${utc(validTo)}`;
-
-    const raw = String(t.rawTAF || t.rawOb || t.raw || t.text || "").trim();
-    const lines = splitTafIntoLines(raw);
-
-    // Color each line using fcsts (consume queues for FM/TEMPO/etc in order)
-    const fcsts = Array.isArray(t.fcsts) ? t.fcsts : [];
-    const q = buildFcstQueues(fcsts);
-
-    const htmlLines = [];
-    for (const line of lines){
-      const upper = line.toUpperCase();
-      let f = null;
-
-      if (upper.startsWith("FM")) f = q.FM.shift() || null;
-      else if (upper.startsWith("TEMPO")) f = q.TEMPO.shift() || null;
-      else if (upper.startsWith("BECMG")) f = q.BECMG.shift() || null;
-      else if (upper.startsWith("PROB")) f = q.PROB.shift() || null;
-      else {
-        // Header or initial group → use BASE if available, else first fcst
-        f = q.BASE.shift() || fcsts[0] || null;
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KFOE / Forbes Field · V2</title>
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+      crossorigin
+    />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        color-scheme: dark;
+        --bg: #070e16;
+        --card: #101c29;
+        --line: #263745;
+        --dim: #a2b8cb;
+        --ice: #70d9ff;
+        --warn: #ffc16a;
+      }
+      body {
+        background: var(--bg);
+        color: #f3f8ff;
+        margin: 0;
+        font:
+          clamp(12px, min(0.99vw, 1.59vh), 32px)/1.32 system-ui,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      body.night {
+        filter: brightness(0.87);
+      }
+      main {
+        height: 100dvh;
+        padding: 1em;
+        display: grid;
+        grid-template-columns: repeat(100, minmax(0, 1fr));
+        grid-template-rows: auto minmax(0, 1.65fr) minmax(0, 1fr);
+        row-gap: 0.8em;
+      }
+      header,
+      .row,
+      h2,
+      .clocks,
+      .brand {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.6em;
+      }
+      header {
+        grid-column: 1/-1;
+        padding: 0 0.3em 0.2em;
+      }
+      .brand {
+        font-size: 1.28em;
+        font-weight: 600;
+      }
+      .brand b,
+      .clocks b {
+        font: bold 1.55em monospace;
+        color: var(--ice);
+      }
+      .clocks {
+        gap: 1em;
+      }
+      .clocks strong {
+        font: 600 1.4em monospace;
+      }
+      small,
+      .muted,
+      label {
+        color: var(--dim);
+        font-weight: 500;
+      }
+      small {
+        font-size: 0.82em;
+      }
+      label,
+      h2 {
+        font-size: 0.85em;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+      }
+      h2 {
+        margin: 0;
+        color: #c1d2e3;
+        font-weight: 650;
+      }
+      h2 small {
+        font-size: 0.97em;
+        letter-spacing: 0.03em;
+        text-transform: none;
+      }
+      section,
+      iframe {
+        border: 1px solid var(--line);
+        border-radius: 0.75em;
+        background: var(--card);
+        overflow: auto;
+        min-width: 0;
+        min-height: 0;
+      }
+      section {
+        padding: 1em;
+        display: flex;
+        flex-direction: column;
+        gap: 0.68em;
+      }
+      #current {
+        grid-column: 1/32;
+        margin-right: 0.8em;
+        justify-content: space-between;
+      }
+      #regional {
+        grid-column: 32/79;
+        overflow: hidden;
+        padding: 0;
+        gap: 0;
+      }
+      #near {
+        grid-column: 79/-1;
+        margin-left: 0.8em;
+        justify-content: space-between;
+      }
+      #forecast {
+        grid-column: 1/60;
+        margin-right: 0.8em;
+      }
+      iframe {
+        grid-column: 60/-1;
+        width: 100%;
+        height: 100%;
+      }
+      #category {
+        font: 800 0.85em monospace;
+        border: 1px solid;
+        border-radius: 0.35em;
+        padding: 0.3em 0.6em;
+      }
+      .VFR {
+        color: #5ce5ac;
+      }
+      .MVFR {
+        color: #68b5ff;
+      }
+      .IFR {
+        color: #ff7379;
+      }
+      .LIFR {
+        color: #eb8bff;
+      }
+      .UNK {
+        color: var(--dim);
+      }
+      .warn {
+        color: var(--warn) !important;
+      }
+      #metrics {
+        display: grid;
+        grid-template-columns: 1.1fr 1fr;
+        gap: 0.8em 0.6em;
+      }
+      #metrics div {
+        border-top: 1px solid var(--line);
+        padding-top: 0.45em;
+      }
+      #metrics b {
+        display: block;
+        font: 650 1.95em/1.16 system-ui;
+        letter-spacing: -0.04em;
+      }
+      #metrics i {
+        font: 500 0.46em system-ui;
+        color: var(--dim);
+        letter-spacing: 0;
+      }
+      code {
+        display: block;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font:
+          500 0.94em/1.42 ui-monospace,
+          monospace;
+        color: #cbdfef;
+      }
+      #raw {
+        border-top: 1px solid var(--line);
+        padding-top: 0.65em;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: right;
+        font-size: 0.96em;
+      }
+      th {
+        color: var(--dim);
+        font-weight: 500;
+        font-size: 0.85em;
+      }
+      td,
+      th {
+        padding: 0.44em 0;
+        border-bottom: 1px solid var(--line);
+      }
+      td:first-child,
+      th:first-child {
+        text-align: left;
+        font-weight: bold;
+      }
+      #runways td,
+      #runways th {
+        padding: 0.2em 0;
+        border: 0;
+      }
+      #runways {
+        font-size: 0.88em;
+      }
+      #map {
+        flex: 1;
+        background: #0c1623;
+        min-height: 12em;
+      }
+      #regional .row {
+        padding: 0.7em 0.9em;
+        flex-wrap: wrap;
+      }
+      button {
+        font: inherit;
+        color: var(--ice);
+        background: #142c3d;
+        border: 1px solid #31516a;
+        border-radius: 0.35em;
+        padding: 0.32em 0.72em;
+        cursor: pointer;
+      }
+      button:focus-visible {
+        outline: 2px solid white;
+      }
+      .leaflet-container {
+        font: inherit;
+      }
+      .leaflet-control-attribution {
+        background: #0b1520dc !important;
+        color: #b3c9d8;
+        font-size: 0.68em;
+      }
+      .leaflet-control-attribution a {
+        color: #c9dce8;
+      }
+      .pin {
+        white-space: nowrap;
+        font: bold 0.85em monospace;
+        text-shadow: 0 1px 3px #000;
+      }
+      .pin span {
+        background: #08121ef0;
+        padding: 0.2em 0.32em;
+        border-radius: 4px;
+      }
+      .pin i {
+        display: block;
+        width: 10px;
+        height: 10px;
+        background: currentColor;
+        border-radius: 50%;
+        box-shadow: 0 0 0 2px #06111b;
+      }
+      .range {
+        color: #bdd9eb;
+        font: 500 0.74em monospace;
+        white-space: nowrap;
+      }
+      #sun {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.55em;
+      }
+      #sun b {
+        display: block;
+        font: 600 1.18em monospace;
+        margin-top: 0.14em;
+      }
+      #headline {
+        font-weight: 600;
+        font-size: 1.12em;
+      }
+      #timeline {
+        position: relative;
+        display: flex;
+        min-height: 1.75em;
+        background: #243242;
+        border-radius: 0.28em;
+        overflow: hidden;
+      }
+      #timeline div {
+        position: absolute;
+        height: 100%;
+        text-align: center;
+        font: bold 0.87em/2 monospace;
+        box-shadow: inset 1px 0 var(--bg);
+        overflow: hidden;
+      }
+      #timeline span {
+        position: absolute;
+        inset: 0;
+        background: currentColor;
+      }
+      #timeline b {
+        position: relative;
+        color: #07121d;
+      }
+      #samples {
+        display: grid;
+        grid-template-columns: repeat(8, 1fr);
+        text-align: center;
+        font: 0.92em monospace;
+      }
+      #samples div {
+        display: grid;
+        gap: 0.24em;
+        border-left: 1px solid var(--line);
+      }
+      #samples small {
+        font-size: 0.92em;
+      }
+      #taf {
+        padding-top: 0.55em;
+        border-top: 1px solid var(--line);
+      }
+      #conditional:empty {
+        display: none;
+      }
+      @media (max-height: 800px) and (min-width: 1051px) {
+        section {
+          padding: 0.72em;
+          gap: 0.4em;
+        }
+        #metrics {
+          gap: 0.35em;
+        }
+        #metrics b {
+          font-size: 1.7em;
+        }
+        code {
+          font-size: 0.91em;
+        }
+        main {
+          padding: 0.7em;
+        }
+      }
+      @media (max-width: 1050px), (max-aspect-ratio: 6/5), (max-height: 630px) {
+        body {
+          font-size: 15px;
+        }
+        main {
+          height: auto;
+          display: flex;
+          flex-direction: column;
+          padding: 0.7em;
+        }
+        #current,
+        #near,
+        #forecast {
+          margin: 0;
+        }
+        #regional {
+          height: 52vh;
+          min-height: 360px;
+        }
+        iframe {
+          height: 365px;
+        }
+        header,
+        .clocks,
+        .brand {
+          flex-wrap: wrap;
+        }
+        .brand,
+        .clocks {
+          width: 100%;
+        }
+        .brand {
+          font-size: 1.05em;
+        }
+        .clocks {
+          gap: 0.3em;
+        }
+        #metrics b {
+          font-size: 1.55em;
+        }
+        #samples {
+          font-size: 0.78em;
+        }
+        h2 {
+          flex-wrap: wrap;
+        }
+        #forecast {
+          padding: 0.7em;
+        }
+      }
+      @media (max-width: 460px) {
+        body {
+          font-size: 13px;
+        }
+        #samples {
+          font-size: 0.73em;
+        }
+        #samples small {
+          font-size: 1em;
+        }
+        .clocks strong {
+          font-size: 1.12em;
+        }
+        .clocks b {
+          font-size: 1.2em;
+        }
       }
 
-      const cat = fcstCategory(f);
-      htmlLines.push(`<span class="tafLine ${catClass(cat)}">${escapeHTML(line)}</span>`);
-    }
+      .city {
+        font: 500 0.83em system-ui;
+        color: #98b0c7;
+        white-space: nowrap;
+        text-shadow: 0 1px 2px #03101b;
+      }
+      .signals {
+        display: flex;
+        justify-content: center;
+        gap: .8em;
+        font: 800 .91em/1.04 Arial, sans-serif;
+        letter-spacing: .055em;
+        text-align: center;
+      }
+      .signals .bezel {
+        padding: .32em;
+        background: linear-gradient(#56606a, #242b34 15%, #11171e 85%, #39434e);
+        border-radius: .32em;
+        box-shadow: 0 0 0 1px #020509, 0 .13em .26em #0009;
+      }
+      .bezel span {
+        display: grid;
+        place-content: center;
+        width: 9.7em;
+        height: 2.83em;
+        color: #a2adb3;
+        background: linear-gradient(170deg, #35404a, #20262d 68%);
+        border-radius: .16em;
+        transform: translateY(-.09em);
+        box-shadow: 0 0 0 .12em #05080b, 0 .19em 0 .04em #090c10,
+          inset 0 .10em .08em #ffffff38, inset 0 -.1em .1em #0006;
+        text-shadow: 0 1px 1px #05090e;
+      }
+      .signals[data-state="ON"] .bezel span {
+        transform: translateY(.07em);
+        background: radial-gradient(ellipse at 50% 47%, #fff4b0, #ffcb55 63%, #ff9e1c);
+        color: #241706;
+        text-shadow: 0 0 .08em #fcba48;
+        box-shadow: 0 0 0 .12em #0a0805, inset 0 .14em .22em #633000aa,
+          inset 0 0 .38em #af500070, 0 0 .82em #ffaf364d;
+      }
+      .signals[data-state="CHECK"] .bezel span {
+        outline: 1px dashed var(--warn);
+        outline-offset: -.16em;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .bezel span { transition: transform 100ms, box-shadow 120ms; }
+      }
+      @media (max-width: 1050px), (max-aspect-ratio: 6/5), (max-height: 630px) {
+        .signals { order: 3; width: 100%; font-size: clamp(11px, 3.3vw, 15px); }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="brand">
+          <b>KFOE</b> Forbes Field <span id="category">—</span>
+        </div>
+        <div
+          class="signals"
+          role="status"
+          aria-live="polite"
+          id="signals"
+          title="KFOE METAR below 40°F · October through May · Central time"
+        >
+          <div class="bezel"><span>DE-ICE<br>CREW CHIEF</span></div>
+          <div class="bezel"><span>HANGER<br>LINE 2</span></div>
+        </div>
+        <div class="clocks">
+          <small id="date"></small><strong id="local"></strong><b id="zulu"></b>
+        </div>
+      </header>
+      <section id="current">
+        <h2>Field conditions <small id="age">Loading METAR</small></h2>
+        <div id="metrics"></div>
+        <div class="row" id="derived"></div>
+        <div>
+          <h2>Runway wind <small>Steady · kt</small></h2>
+          <table id="runways"></table>
+        </div>
+        <code id="raw"></code>
+      </section>
+      <section id="regional">
+        <div class="row">
+          <h2>Regional radar</h2>
+          <small id="radarTime">Loading radar</small
+          ><button id="loop">▷ Loop</button>
+        </div>
+        <div id="map" aria-label="Regional weather radar"></div>
+        <div class="row">
+          <small>Rings · 50 / 100 / 200 NM</small
+          ><small id="mapStatus">Radar · RainViewer</small
+          ><button id="reset">Center KFOE</button>
+        </div>
+      </section>
+      <section id="near">
+        <h2>Nearby fields</h2>
+        <table id="nearby"></table>
+        <small id="legend"
+          ><span class="VFR">VFR</span>　<span class="MVFR">MVFR</span>　<span
+            class="IFR"
+            >IFR</span
+          >　<span class="LIFR">LIFR</span></small
+        >
+        <h2>Daylight <small>Central</small></h2>
+        <div id="sun"></div>
+        <small
+          >AWC · Public weather data<br />Advisory only · Verify before
+          flight</small
+        >
+      </section>
+      <section id="forecast">
+        <h2>Terminal forecast <small id="issued"></small></h2>
+        <div id="headline">Loading forecast</div>
+        <div id="timeline"></div>
+        <div id="samples"></div>
+        <small
+          >UTC · Ceiling in ft AGL / visibility in SM · — outside coverage or
+          unknown</small
+        >
+        <small class="warn" id="conditional"></small><code id="taf"></code>
+      </section>
+      <iframe title="Aircraft on public receivers" src="aircraft.html"></iframe>
+    </main>
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+      crossorigin
+    ></script>
+    <script
+      src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.js"
+      integrity="sha256-W/5BJ8uRt0NilRNdSR4tir7MrLyMTUUPswdxGDseJNI="
+      crossorigin
+    ></script>
+    <script>
+      "use strict";
+      const $ = (id) => document.getElementById(id),
+        finite = Number.isFinite,
+        fmt = (n) => (finite(n) ? n.toLocaleString("en-US") : "—");
+      const C = [38.9537, -95.6636],
+        ids = ["KFOE", "KTOP", "KMCI", "KIXD", "KMHK", "KICT"];
+      const base = "https://kfoe-awc-proxy.oliversheley.workers.dev/";
+      const z = (t) =>
+        finite(t) ? new Date(t).toISOString().slice(11, 16) + "Z" : "—";
+      const ct = (t) =>
+        new Date(t).toLocaleTimeString("en-GB", {
+          timeZone: "America/Chicago",
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+      const esc = (s) =>
+        String(s ?? "")
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;");
+      let changeUntil = 0,
+        previousCat,
+        obs = {},
+        taf,
+        metarError = false,
+        tafError = false;
+      const stale = (m) =>
+        !m?.obsTime || Date.now() - m.obsTime * 1000 > 4500000;
+      function conditions(m) {
+        const layers = m?.clouds?.filter((x) =>
+          ["BKN", "OVC", "VV"].includes(x.cover),
+        );
+        let ceiling = finite(m?.vertVis)
+          ? m.vertVis
+          : layers?.length
+            ? Math.min(...layers.map((x) => (finite(x.base) ? x.base : NaN)))
+            : m?.clouds?.length
+              ? Infinity
+              : NaN;
+        const v = parseFloat(m?.visib);
+        const cat =
+          m?.fltCat ||
+          (!finite(v) || Number.isNaN(ceiling)
+            ? "UNK"
+            : ceiling < 500 || v < 1
+              ? "LIFR"
+              : ceiling < 1000 || v < 3
+                ? "IFR"
+                : ceiling <= 3000 || v <= 5
+                  ? "MVFR"
+                  : "VFR");
+        return {
+          cat: ["VFR", "MVFR", "IFR", "LIFR"].includes(cat) ? cat : "UNK",
+          ceil: ceiling === Infinity ? "None" : fmt(ceiling),
+          vis: finite(v) ? esc(m.visib) : "—",
+        };
+      }
+      function components(m, heading) {
+        if (m.wspd === 0) return ["0", "0"];
+        if (!finite(m.wdir) || !finite(m.wspd)) return ["—", "—"];
+        const angle = ((m.wdir - heading) * Math.PI) / 180,
+          h = Math.round(m.wspd * Math.cos(angle)),
+          x = Math.round(m.wspd * Math.sin(angle));
+        return [
+          !h ? "0" : h < 0 ? Math.abs(h) + " tail" : h + " head",
+          x ? Math.abs(x) + (x > 0 ? " R" : " L") : "0",
+        ];
+      }
 
-    tafBlock.className = "tafBlock mono";
-    tafBlock.innerHTML = htmlLines.join("");
-
-    // Build 8 × 3-hour segments for Next 24h
-    tafBarLabel.textContent = "Flight category · 3-hour samples (UTC)";
-    tafBar.innerHTML = "";
-
-    const now = Date.now();
-    let startMs = now;
-
-    // Keep it within validity window if provided
-    if (Number.isFinite(validFrom)) startMs = Math.max(startMs, validFrom);
-    let endMs = startMs + 24 * 60 * 60 * 1000;
-    if (Number.isFinite(validTo)) endMs = Math.min(endMs, validTo);
-
-    // Always show 8 segments; if validity shorter, segments can show UNK
-    const segHours = 3;
-    const segMs = segHours * 60 * 60 * 1000;
-
-    for (let i=0; i<8; i++){
-      const a = startMs + i*segMs;
-      const b = a + segMs;
-
-      const f = a < endMs ? findFcstForTime(fcsts, a) : null;
-      const cat = fcstCategory(f);
-
-      const seg = document.createElement("div");
-      seg.className = `tafSeg ${catClass(cat)}`;
-      seg.textContent = new Date(a).toISOString().slice(11,16).replace(":","");
-      seg.title = `${prettyRangeLabel(a,b)} • ${cat}`;
-      tafBar.appendChild(seg);
-    }
-
-  } catch(e){
-    tafmeta.textContent = "";
-    tafBlock.className = "tafBlock mono error";
-    tafBlock.textContent = `ERROR loading TAF: ${e.message}`;
-    tafBar.innerHTML = "";
-    tafBarLabel.textContent = "Flight category · 3-hour samples (UTC)";
-  }
-}
-
-/* ====== INIT ====== */
-function init(){
-  try{
-    setClock();
-
-    const windy = $("windyRadar");
-    if (windy) windy.src = buildWindyUrl();
-
-    loadMetar();
-    loadTaf();
-
-    setInterval(setClock, 10_000);
-    setInterval(refreshAgeOnly, 30_000);
-
-    setInterval(loadMetar, 60_000);
-    setInterval(loadTaf,  5 * 60_000);
-
-  } catch (e){
-    const metarraw = $("metarraw");
-    if (metarraw){
-      metarraw.className = "metarRaw mono error";
-      metarraw.textContent = `JS ERROR: ${e.message}`;
-    }
-  }
-}
-
-window.addEventListener("DOMContentLoaded", init);
-</script>
-</body>
+      const monthCT = new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/Chicago",
+        month: "numeric",
+      });
+      function signalState(month, fahrenheit, outdated) {
+        if (month >= 6 && month <= 9) return "OFF";
+        if (outdated || !finite(fahrenheit)) return "CHECK";
+        return fahrenheit < 40 ? "ON" : "OFF";
+      }
+      function updateSignals() {
+        const m = obs.KFOE;
+        const state = signalState(
+          Number(monthCT.format(Date.now())),
+          finite(m?.temp) ? m.temp * 1.8 + 32 : NaN,
+          stale(m) || m.obsTime > Date.now() / 1000 + 300,
+        );
+        const el = $("signals");
+        if (el.dataset.state === state) return;
+        el.dataset.state = state;
+        const description = { ON: "illuminated", OFF: "dimmed", CHECK: "temperature unavailable or stale" };
+        el.setAttribute("aria-label", "De-ice crew chief and Hanger Line 2: " + description[state]);
+      }
+      function drawObs() {
+        updateSignals();
+        const m = obs.KFOE || {},
+          c = conditions(m),
+          old = stale(m);
+        $("category").className = old ? "warn" : c.cat;
+        $("category").textContent = old ? (m.obsTime ? "STALE" : "—") : c.cat;
+        $("age").className = old || metarError ? "warn" : "";
+        $("age").textContent =
+          (metarError ? "Retrying · " : "") +
+          (m.obsTime
+            ? z(m.obsTime * 1000) +
+              " · " +
+              Math.max(0, Math.floor((Date.now() / 1000 - m.obsTime) / 60)) +
+              "m ago"
+            : "No report");
+        if (!old && previousCat && previousCat !== c.cat)
+          changeUntil = Date.now() + 900000;
+        if (!old) previousCat = c.cat;
+        if (!old && Date.now() < changeUntil) {
+          $("age").className = "warn";
+          $("age").textContent += " · Category changed";
+        }
+        if ($("signals").dataset.state === "CHECK") {
+          $("age").className = "warn";
+          $("age").textContent += " · Check temperature";
+        }
+        const alt =
+          m.rawOb?.match(/\bA(\d{4})\b/)?.[1] / 100 ||
+          (finite(m.altim) ? m.altim / 33.86389 : NaN);
+        const pa = 1078 + (29.92 - alt) * 1000,
+          da = pa + 120 * (m.temp - 15 + pa * 0.00198);
+        const wind =
+          m.wspd === 0
+            ? "Calm"
+            : !finite(m.wspd)
+              ? "—"
+              : (finite(m.wdir)
+                  ? String(m.wdir).padStart(3, "0") + "°"
+                  : "VRB") +
+                " " +
+                m.wspd +
+                (m.wgst ? "G" + m.wgst : "");
+        $("metrics").innerHTML = [
+          ["Wind · true", wind, "kt"],
+          ["Visibility", c.vis, "SM"],
+          ["Ceiling", c.ceil, "ft AGL"],
+          ["Altimeter", finite(alt) ? alt.toFixed(2) : "—", "inHg"],
+          [
+            "Temperature",
+            fmt(m.temp),
+            finite(m.temp)
+              ? "°C / " + (m.temp * 1.8 + 32).toFixed(1) + "°F"
+              : "°C",
+          ],
+          [
+            "Dewpoint spread",
+            finite(m.temp) && finite(m.dewp)
+              ? fmt(+(m.temp - m.dewp).toFixed(1))
+              : "—",
+            "°C",
+          ],
+        ]
+          .map(
+            ([l, v, u]) =>
+              `<div><label>${l}</label><b>${v} <i>${u}</i></b></div>`,
+          )
+          .join("");
+        $("derived").innerHTML =
+          `<small>Est. DA　${finite(m.temp) ? fmt(Math.round(da)) : "—"} ft</small><small>3h pressure　${m.presTend > 0 ? "+" : ""}${fmt(m.presTend)} hPa</small>`;
+        $("runways").innerHTML =
+          "<tr><th>RWY</th><th>Along</th><th>Cross from</th></tr>" +
+          [
+            ["13", 137],
+            ["31", 317],
+            ["03", 40],
+            ["21", 220],
+          ]
+            .map(([n, d]) => {
+              const [h, x] = old ? ["—", "—"] : components(m, d);
+              return `<tr><td>${n}</td><td>${h}</td><td>${x}</td></tr>`;
+            })
+            .join("");
+        $("raw").textContent = m.rawOb || "METAR unavailable";
+        $("nearby").innerHTML =
+          "<tr><th>ICAO</th><th>Cat.</th><th>ft AGL</th><th>SM</th></tr>" +
+          ids
+            .slice(1)
+            .map((id) => {
+              const r = obs[id],
+                a = conditions(r);
+              return `<tr><td>${id}</td>${stale(r) ? '<td class="warn" colspan="3">' + (r ? "Stale" : "—") + "</td>" : '<td class="' + a.cat + '">' + a.cat + "</td><td>" + a.ceil + "</td><td>" + a.vis + "</td>"}</tr>`;
+            })
+            .join("");
+      }
+      const hour = 3600;
+      function drawTaf() {
+        const t = taf || {},
+          now = Math.floor(Date.now() / 1000),
+          end = now + 24 * hour;
+        const groups = t.fcsts || [],
+          conditional = (f) =>
+            !!f.probability || /TEMPO|PROB/.test(f.fcstChange || "");
+        const normal = groups
+          .filter((f) => !conditional(f))
+          .sort((a, b) => a.timeFrom - b.timeFrom);
+        const current = (s) =>
+          normal.findLast((f) => f.timeFrom <= s && s < f.timeTo);
+        const expired = !t.validTimeTo || t.validTimeTo <= now;
+        $("issued").className = tafError || expired ? "warn" : "";
+        $("issued").textContent =
+          (tafError ? "Retrying · " : "") +
+          (t.rawTAF
+            ? (expired ? "Expired · " : "") +
+              "Issued " +
+              z(Date.parse(t.issueTime)) +
+              " · Ends " +
+              z(t.validTimeTo * 1000)
+            : "No TAF");
+        $("taf").textContent =
+          t.rawTAF?.replace(/\s+(?=FM\d{6}|PROB\d\d|TEMPO|BECMG)/g, "\n") || "";
+        $("conditional").textContent = groups
+          .filter((f) => conditional(f) && f.timeTo > now && f.timeFrom < end)
+          .map((f) =>
+            [
+              f.fcstChange,
+              f.probability ? f.probability + "%" : "",
+              z(f.timeFrom * 1000) + "–" + z(f.timeTo * 1000),
+              f.wxString,
+            ]
+              .filter(Boolean)
+              .join(" "),
+          )
+          .join(" · ");
+        const upcoming = normal.filter(
+          (f) => f.timeFrom > now && f.timeFrom < end,
+        );
+        const next =
+          upcoming.find(
+            (f) => conditions(f).cat !== conditions(current(now)).cat,
+          ) || upcoming[0];
+        const a = conditions(next),
+          mins = next ? Math.ceil((next.timeFrom - now) / 60) : 0;
+        $("headline").textContent = expired
+          ? "No valid forecast"
+          : next
+            ? `${a.cat} at ${z(next.timeFrom * 1000)} · in ${Math.floor(mins / 60)}h ${mins % 60}m · ${a.ceil === "None" ? "No ceiling" : a.ceil + " ft"} / ${a.vis} SM`
+            : "No further prevailing group in this forecast";
+        $("headline").className = next ? a.cat : "";
+        $("timeline").innerHTML = normal
+          .filter((f) => f.timeFrom < end && f.timeTo > now)
+          .map((f) => {
+            const l = Math.max(f.timeFrom, now),
+              w = (Math.min(end, f.timeTo) - l) / 864,
+              cat = conditions(f).cat;
+            return `<div class="${cat}" style="left:${(l - now) / 864}%;width:${w}%" title="${z(f.timeFrom * 1000)} – ${z(f.timeTo * 1000)} ${cat}"><span></span><b>${w > 9 ? cat : ""}</b></div>`;
+          })
+          .join("");
+        $("samples").innerHTML = Array.from({ length: 8 }, (_, i) => {
+          const ts = now + i * 10800,
+            m = conditions(current(ts));
+          return `<div><small>${z(ts * 1000).replace(":", "")}</small><b class="${m.cat}">${m.ceil}</b>${m.vis}</div>`;
+        }).join("");
+      }
+      function clock() {
+        updateSignals();
+        const now = new Date();
+        $("zulu").textContent = now.toISOString().slice(11, 19) + "Z";
+        $("local").textContent = ct(now) + " CT";
+        $("date").textContent = now.toLocaleDateString("en-US", {
+          timeZone: "America/Chicago",
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+        });
+      }
+      function daylight() {
+        if (!window.SunCalc) {
+          $("sun").textContent = "Solar times unavailable";
+          return;
+        }
+        const t = SunCalc.getTimes(
+          new Date(
+            new Date().toLocaleDateString("sv-SE", {
+              timeZone: "America/Chicago",
+            }) + "T18:00Z",
+          ),
+          ...C,
+        );
+        $("sun").innerHTML = [
+          ["Civil dawn", t.dawn],
+          ["Sunrise", t.sunrise],
+          ["Sunset", t.sunset],
+          ["Civil dusk", t.dusk],
+        ]
+          .map(([l, v]) => `<div><small>${l}</small><b>${ct(v)}</b></div>`)
+          .join("");
+        document.body.classList.toggle(
+          "night",
+          Date.now() < t.dawn || Date.now() > t.dusk,
+        );
+      }
+      async function json(url) {
+        const r = await fetch(url, {
+          cache: "no-store",
+          signal: AbortSignal.timeout(12000),
+        });
+        if (!r.ok) throw Error();
+        return r.json();
+      }
+      async function weather() {
+        try {
+          const data = await json(base + "metar?ids=" + ids.join(","));
+          if (!Array.isArray(data) || !data.some((m) => m.icaoId === "KFOE"))
+            throw Error();
+          for (const m of data)
+            if (
+              ids.includes(m.icaoId) &&
+              m.obsTime >= (obs[m.icaoId]?.obsTime || 0)
+            )
+              obs[m.icaoId] = m;
+          metarError = false;
+        } catch {
+          metarError = true;
+        }
+        drawObs();
+        pins();
+      }
+      async function forecast() {
+        try {
+          const [t] = await json(base + "taf?ids=KFOE");
+          if (!t?.fcsts?.length) throw Error();
+          taf = t;
+          tafError = false;
+        } catch {
+          tafError = true;
+        }
+        drawTaf();
+      }
+      let map,
+        markers,
+        frames = [],
+        layer,
+        loopTimer,
+        index = 0,
+        radarError = false;
+      function pins() {
+        if (!map) return;
+        markers.clearLayers();
+        for (const id of ids) {
+          const m = obs[id];
+          if (!m?.lat || !m.lon) continue;
+          const pos = {
+            KTOP: [36, 27],
+            KFOE: [39, -9],
+            KMCI: [-9, 21],
+            KIXD: [-9, -4],
+            KMHK: [54, 0],
+            KICT: [44, -5],
+          }[id];
+          const cat = stale(m) ? "UNK" : conditions(m).cat;
+          L.marker(id === "KFOE" ? C : [m.lat, m.lon], {
+            icon: L.divIcon({
+              className: "pin " + cat,
+              iconSize: [10, 10],
+              html: `<i></i><span style="position:absolute;left:${5 - pos[0]}px;top:${5 - pos[1]}px">${id}</span>`,
+            }),
+          })
+            .bindPopup(esc(m.rawOb))
+            .addTo(markers);
+        }
+      }
+      const STATES =
+        "M149.6,152.1 149.6,212.3 147.7,215.0 144.9,213.1 142.6,214.4 144.2,225.7 143.7,228.6 116.8,200.6 90.3,175.1 90.0,134.6 149.6,134.6 149.6,152.1M143.7,230.4 144.3,226.7 142.6,214.4 144.9,213.1 147.7,215.0 148.9,213.9 149.5,201.7 199.5,201.7 199.5,277.9 178.7,277.7 141.9,262.3 142.8,259.3 144.1,259.1 145.3,257.2 145.2,255.9 143.7,255.1 142.8,250.2 145.0,246.1 145.0,242.6 148.5,237.9 146.2,235.6 143.7,230.4M411.8,127.9 383.6,127.6 382.4,125.8 379.4,124.4 378.2,120.4 379.2,117.2 377.9,116.1 376.9,109.4 369.7,102.4 364.5,99.9 362.3,96.0 363.4,88.8 361.2,85.0 363.2,82.0 367.1,79.6 367.1,72.1 368.0,71.2 390.4,63.3 386.6,73.2 388.8,75.9 403.3,80.8 409.0,81.7 409.2,83.6 411.4,84.2 412.1,86.4 411.5,88.6 412.8,89.1 419.8,127.8 411.8,127.9M478.8,265.0 479.8,267.7 482.5,268.5 478.1,277.0 478.1,279.0 476.5,281.9 476.5,286.3 470.4,285.1 469.4,291.0 468.2,290.9 467.6,288.7 443.1,286.4 440.7,284.6 438.9,278.9 439.4,274.7 438.7,270.6 440.9,265.3 437.8,255.0 433.9,228.8 458.9,228.6 456.5,232.7 461.5,236.5 464.9,242.9 474.4,254.8 478.8,265.0M327.2,201.7 269.6,201.8 269.5,161.3 336.9,161.4 338.8,163.1 340.7,163.1 341.4,164.5 339.0,167.7 343.9,173.5 343.8,201.7 327.2,201.7M563.6,134.0 572.0,134.4 571.7,143.3 554.6,148.4 553.4,148.0 552.9,146.5 554.9,144.6 555.1,133.8 563.6,134.0M414.7,142.2 414.8,138.6 417.9,137.7 441.9,137.9 442.2,176.5 438.1,179.0 435.7,178.5 434.4,182.2 429.4,188.7 426.6,186.1 423.5,190.4 421.1,188.8 419.4,190.7 414.0,188.7 413.2,190.4 411.7,189.9 409.7,191.0 410.6,184.8 415.0,178.1 413.5,172.8 414.7,168.3 414.7,142.2M615.4,88.6 615.9,92.0 618.3,91.9 620.2,96.0 619.1,98.9 603.6,108.3 594.9,110.9 586.5,116.5 584.2,122.1 580.2,116.1 579.2,90.0 580.0,89.5 581.4,91.1 582.5,88.4 583.4,89.1 583.1,86.5 585.7,84.6 587.4,81.7 587.5,77.2 595.4,64.1 598.6,61.2 600.9,64.7 607.3,62.5 611.6,66.1 612.1,85.0 615.6,86.2 615.4,88.6M563.6,134.0 555.1,133.8 557.4,124.5 576.5,125.1 580.0,122.9 582.6,122.7 582.8,124.5 585.0,125.9 583.5,129.0 583.6,132.1 589.9,133.5 591.3,137.1 589.8,141.6 588.8,141.2 589.3,139.7 584.9,141.2 586.2,142.9 588.7,143.2 590.1,142.2 591.0,144.6 588.6,145.3 584.3,143.9 581.2,144.9 581.0,143.0 579.1,142.1 578.7,139.1 576.6,137.2 576.2,134.3 563.6,134.0M158.1,96.9 155.4,95.8 155.5,93.7 151.0,85.8 145.3,86.6 144.9,80.2 146.8,72.0 142.2,70.9 133.1,60.7 129.5,48.4 129.6,40.3 249.5,40.3 249.4,94.2 184.3,94.2 179.4,95.0 179.5,101.2 175.2,98.3 172.2,100.5 166.9,100.1 160.3,101.8 158.1,96.9M510.4,165.1 532.1,165.1 533.3,182.1 540.1,182.2 538.3,187.9 526.5,189.0 521.6,186.1 517.1,181.3 520.9,176.2 515.4,173.8 514.8,172.8 515.4,171.9 512.8,170.5 511.5,167.2 508.5,165.5 504.3,167.8 502.3,166.5 495.1,171.9 495.2,165.1 510.4,165.1M347.3,247.9 345.1,246.9 345.7,223.2 343.8,208.5 388.4,208.7 389.3,210.9 386.2,215.2 392.7,215.2 393.2,216.7 390.4,219.0 390.9,221.3 389.7,221.1 389.7,222.8 388.5,222.8 388.9,226.3 386.9,228.7 386.9,230.7 385.7,230.4 384.6,231.8 385.3,232.7 384.2,233.4 384.3,236.2 381.6,238.8 379.3,243.9 379.7,246.3 378.3,247.7 378.0,250.2 378.9,250.4 379.4,252.2 378.0,253.8 378.3,255.5 349.6,255.3 349.6,248.1 347.3,247.9M414.1,282.4 413.7,284.3 416.1,287.4 415.5,291.8 413.4,293.2 406.2,293.7 405.3,270.8 409.0,230.2 408.0,228.7 433.9,228.8 437.8,255.0 440.9,265.3 438.7,270.6 439.4,274.7 438.9,278.9 440.0,282.4 414.1,282.4M519.2,176.1 519.6,178.5 517.1,181.3 521.6,186.1 526.5,189.0 538.3,187.9 535.4,191.4 530.9,201.7 532.0,207.8 453.2,207.1 461.1,203.3 463.0,200.0 470.3,194.5 470.7,196.8 474.6,198.7 476.3,197.2 480.7,197.7 486.8,194.4 493.4,181.3 497.8,181.9 499.1,179.0 503.9,175.2 505.9,171.2 514.3,170.7 515.4,171.9 514.8,173.2 519.2,176.1M331.5,152.0 336.9,161.4 269.5,161.3 269.5,148.2 249.5,147.9 249.5,121.0 304.0,121.1 310.4,124.1 311.8,122.9 316.9,122.8 326.2,128.3 326.5,131.8 328.6,135.2 329.2,140.1 330.7,142.3 331.5,152.0M394.5,207.4 395.2,207.5 395.1,208.5 394.6,208.5 394.5,207.4M414.6,189.4 419.4,190.7 421.1,188.8 423.5,190.4 426.6,186.1 429.4,188.7 434.4,182.2 435.7,178.5 438.1,179.0 440.4,177.8 442.2,176.5 441.8,173.4 445.1,173.4 447.0,175.1 447.9,177.4 451.5,178.1 453.2,179.8 454.7,178.8 458.4,179.9 459.6,178.6 461.3,178.6 461.8,180.6 464.0,182.6 463.6,186.4 465.1,189.4 468.7,194.3 470.3,194.5 463.0,200.0 461.1,203.3 453.2,207.1 409.5,206.1 409.1,208.5 395.8,208.5 398.3,206.3 399.0,202.2 398.3,200.8 399.2,199.4 400.8,198.7 404.5,200.8 405.7,200.0 405.2,196.9 409.1,195.4 408.5,193.3 409.7,191.0 411.7,189.9 413.2,190.4 414.0,188.7 414.6,189.4M549.5,152.1 549.6,152.1 549.6,152.1 549.5,152.1 549.5,152.1M549.6,152.0 549.6,152.0 549.6,152.0 549.6,152.0 549.6,152.0M519.6,134.5 495.7,134.5 492.4,132.0 492.5,127.5 500.4,123.3 500.9,122.1 499.4,119.7 499.4,114.3 503.0,112.6 521.4,112.6 525.6,106.4 540.3,94.4 556.6,94.0 557.0,101.5 555.8,112.6 557.6,113.8 557.4,124.5 554.9,133.3 554.8,145.3 552.9,146.5 554.6,148.4 570.9,143.8 572.1,145.5 571.3,148.0 557.5,153.8 547.5,154.8 548.0,152.8 549.5,152.5 550.8,147.8 540.2,141.4 538.9,136.6 536.5,134.5 519.6,134.5M199.5,185.4 199.5,147.9 269.5,148.2 269.6,201.8 199.5,201.7 199.5,185.4M562.1,124.6 557.2,124.5 557.6,113.8 555.8,112.6 557.0,101.5 556.6,94.0 575.0,94.0 573.8,97.9 574.3,100.0 569.4,104.0 569.1,108.0 566.2,113.5 564.6,123.5 565.4,124.7 562.1,124.6M325.5,91.9 325.5,114.3 324.0,115.1 325.4,119.7 323.7,124.8 325.5,127.9 316.9,122.8 311.8,122.9 310.4,124.1 304.0,121.1 249.5,121.0 249.5,81.4 324.4,81.6 321.5,86.0 325.5,90.1 325.5,91.9M390.3,63.5 395.2,53.6 397.3,53.8 406.2,49.7 437.5,66.5 444.0,74.0 448.5,73.5 449.0,77.3 450.7,79.9 452.4,79.3 458.5,85.7 463.4,88.7 465.9,95.8 468.8,113.1 464.8,126.3 459.2,130.3 458.9,135.0 455.8,138.1 417.9,137.7 419.8,127.8 412.8,89.1 411.5,88.6 412.1,86.4 411.4,84.2 409.2,83.6 409.0,81.7 403.3,80.8 388.8,75.9 386.6,73.2 390.3,63.5M375.7,162.2 376.7,165.4 382.8,171.8 384.1,176.6 386.2,175.4 388.5,176.6 386.5,183.3 386.8,185.8 393.9,191.8 395.5,195.6 394.8,197.9 396.2,200.7 399.0,202.2 397.6,207.6 396.1,207.6 395.5,209.0 395.2,207.5 394.3,207.6 394.9,210.0 393.8,210.7 394.7,211.7 392.9,212.0 394.1,213.5 392.7,215.2 386.2,215.2 389.3,210.9 388.4,208.7 386.7,208.5 343.8,208.5 343.9,173.5 339.0,167.7 341.4,164.5 340.7,163.1 338.8,163.1 335.8,160.7 336.0,159.7 333.7,156.9 333.5,154.1 332.3,153.5 372.6,153.1 375.8,156.3 374.9,159.5 375.7,162.2M482.0,229.3 480.9,227.5 478.0,226.5 467.2,225.9 458.9,228.6 446.8,228.8 447.3,225.4 449.0,225.3 450.1,222.7 460.4,218.0 462.9,214.8 463.8,214.5 464.4,215.8 466.1,213.9 470.0,212.9 472.8,210.4 473.2,207.3 532.0,207.8 535.9,220.2 535.2,226.0 529.8,228.5 524.8,234.9 522.9,233.4 521.0,233.6 515.2,236.7 512.4,240.1 510.6,245.4 508.2,243.9 505.1,244.5 495.2,233.4 490.3,231.2 483.7,231.1 482.0,229.3M573.6,144.8 574.8,144.3 575.0,146.4 573.3,146.2 573.6,144.8M577.1,137.7 578.7,139.1 579.1,142.1 572.1,144.3 572.1,145.5 570.9,143.8 572.0,142.3 572.0,134.4 576.2,134.3 577.1,137.7M119.7,122.3 120.4,107.0 117.8,101.6 125.2,86.3 124.1,83.7 122.1,82.8 120.8,80.8 119.5,75.7 119.7,40.4 129.5,40.3 129.5,48.4 133.1,60.7 142.2,70.9 146.8,72.0 144.9,80.2 145.3,86.6 151.0,85.8 155.5,93.7 155.4,95.8 158.1,96.9 160.3,101.8 166.9,100.1 172.2,100.5 175.2,98.3 179.5,101.2 179.5,134.5 119.7,134.5 119.7,122.3M532.1,166.2 533.4,163.8 535.9,164.1 534.4,166.3 534.7,168.1 539.8,177.7 540.1,182.2 533.3,182.1 532.1,166.2M519.4,175.1 520.9,176.2 519.6,177.6 518.8,175.7 519.4,175.1M580.5,114.2 580.2,116.1 584.2,122.1 580.0,122.9 576.5,125.1 565.4,124.7 564.6,123.5 566.2,113.5 569.1,108.0 569.4,104.0 574.3,100.0 573.8,97.9 575.6,91.0 577.1,90.1 578.7,90.9 579.2,90.0 580.5,114.2M324.3,79.0 322.1,72.4 321.4,59.2 318.6,51.4 317.7,40.3 336.2,40.4 338.5,37.0 338.5,35.4 340.3,35.4 343.2,43.4 351.1,45.3 352.2,46.9 358.6,45.4 362.9,46.5 363.4,47.9 365.2,48.0 366.3,50.8 368.1,49.1 369.5,49.3 375.6,53.1 381.2,50.6 382.3,52.2 388.6,52.3 391.2,54.0 395.2,53.6 390.4,63.3 368.0,71.2 367.1,72.1 367.1,79.6 363.2,82.0 361.2,85.0 363.4,88.8 362.1,93.0 363.1,98.3 369.7,102.4 372.3,105.6 375.3,107.5 377.6,110.7 377.8,114.3 325.5,114.3 325.5,90.1 321.5,86.0 324.2,82.9 324.3,79.0M324.3,79.0 324.4,81.6 249.5,81.4 249.5,40.3 317.7,40.3 318.6,51.4 321.4,59.2 322.1,72.4 324.3,79.0M345.7,223.8 345.1,246.9 337.6,242.8 336.9,243.7 330.5,244.0 326.8,246.1 324.7,244.5 318.0,244.6 300.4,239.2 297.4,236.7 293.2,237.0 290.0,230.5 288.9,208.4 260.0,208.4 260.0,201.7 343.8,201.7 345.7,223.8M331.5,152.0 331.1,144.2 329.2,140.1 329.3,137.2 326.5,131.8 326.2,128.3 323.7,124.8 325.4,119.7 324.2,114.7 377.8,114.3 377.9,116.1 379.2,117.2 378.2,120.4 379.4,124.4 382.4,125.8 388.4,133.2 388.2,137.0 386.6,139.7 379.5,142.4 380.1,149.1 376.2,153.7 375.8,156.3 372.6,153.1 332.3,153.5 331.5,152.0M405.3,228.7 386.9,228.7 388.9,226.3 388.5,222.8 389.7,222.8 389.7,221.1 390.9,221.3 390.4,219.0 392.8,217.7 392.7,215.2 394.1,213.5 392.9,212.0 394.7,211.7 393.8,210.7 394.9,210.0 394.6,208.5 409.1,208.5 409.5,206.1 473.2,207.3 472.8,210.4 470.0,212.9 466.1,213.9 464.4,215.8 463.8,214.5 462.9,214.8 460.4,218.0 450.1,222.7 449.0,225.3 447.3,225.4 446.8,228.8 405.3,228.7M461.2,366.8 462.3,367.1 462.0,368.4 460.4,368.7 461.2,366.8M414.1,282.4 440.0,282.4 440.7,284.6 443.1,286.4 463.4,287.8 467.6,288.7 468.5,291.0 469.4,291.0 470.4,285.1 476.5,286.3 478.0,298.4 485.0,317.3 485.0,321.7 490.2,340.4 488.9,357.6 483.2,365.5 471.0,371.2 467.8,368.8 476.2,364.8 479.5,365.9 480.8,365.2 478.4,361.6 477.3,356.1 474.3,352.3 472.4,351.5 470.8,344.9 468.9,344.6 466.8,340.8 461.8,328.5 460.9,319.9 462.6,315.3 461.3,308.7 459.0,308.7 453.0,297.8 450.0,295.7 447.4,296.0 446.9,297.8 439.6,302.1 436.1,300.9 435.4,297.1 428.8,292.4 422.3,291.3 415.0,292.7 416.1,287.4 413.7,284.3 414.1,282.4M354.5,281.1 351.2,271.0 349.7,269.0 349.6,255.3 378.3,255.5 380.2,265.4 373.5,279.0 379.2,282.4 389.9,282.4 392.2,284.5 391.8,287.8 393.7,291.5 401.0,293.6 402.3,298.0 398.7,304.3 400.9,307.4 398.8,310.4 397.5,309.5 396.0,311.2 394.2,306.7 386.0,309.4 380.8,309.4 379.8,308.5 380.3,307.7 374.1,304.5 371.2,304.4 369.3,302.2 363.8,302.2 357.8,299.5 352.5,300.2 351.9,301.3 350.7,298.4 353.0,295.1 352.7,288.4 354.5,281.1M254.4,269.0 224.4,269.0 223.7,270.2 224.7,271.9 207.9,271.9 207.9,277.9 199.5,277.9 199.5,201.7 260.0,201.7 259.4,261.0 254.4,269.0M179.5,133.7 179.4,95.0 191.5,94.1 249.4,94.2 249.5,147.9 179.5,147.8 179.5,133.7M484.8,145.0 485.0,130.0 492.4,127.5 492.4,132.0 495.7,134.5 536.5,134.5 538.9,136.6 540.2,141.4 543.1,143.1 538.9,147.9 538.0,152.0 538.1,153.7 539.2,154.0 542.2,159.7 537.2,163.4 533.6,163.7 532.1,165.1 485.5,165.1 484.8,164.3 484.8,145.0M478.8,265.0 474.4,254.8 464.9,242.9 461.5,236.5 456.5,232.7 458.9,228.6 466.2,225.9 478.0,226.5 480.9,227.5 483.7,231.1 490.3,231.2 495.2,233.4 505.0,244.6 500.7,247.8 499.3,250.1 499.2,253.0 496.8,256.0 495.6,256.1 490.3,261.4 487.6,262.6 482.5,268.5 479.8,267.7 478.8,265.0M149.6,152.1 149.6,134.6 179.5,134.5 179.5,147.8 199.5,147.9 199.5,201.7 149.5,201.7 149.6,152.1M483.2,158.9 483.6,154.0 484.8,152.8 484.8,164.3 485.5,165.1 495.2,165.1 495.1,171.9 502.3,166.5 504.3,167.8 508.5,165.5 511.5,167.2 512.8,170.5 505.9,171.2 503.9,175.2 499.1,179.0 497.8,181.9 493.4,181.3 486.8,194.4 480.7,197.7 476.3,197.2 474.6,198.7 472.6,198.4 470.7,196.8 470.3,194.5 468.7,194.3 465.1,189.4 463.6,186.4 464.0,182.6 468.0,180.3 469.1,175.1 472.3,175.9 471.9,173.7 473.4,171.1 476.7,170.0 480.0,167.2 483.2,158.9M49.6,76.7 48.4,77.1 48.5,71.3 45.5,59.2 42.0,54.0 42.5,47.1 52.5,50.4 56.4,50.3 58.7,48.3 57.5,45.3 59.5,43.6 59.9,40.3 119.7,40.4 119.5,75.7 120.8,80.8 103.7,80.7 86.0,84.7 78.0,85.7 74.7,84.4 68.7,86.3 63.9,86.0 61.5,80.5 58.8,78.2 56.3,78.7 54.4,77.2 49.6,76.7M405.3,228.7 408.0,228.7 409.0,230.2 405.3,270.8 406.2,293.7 405.5,293.9 393.7,291.5 391.8,287.8 392.2,284.5 389.9,282.4 379.2,282.4 373.5,279.0 380.2,265.4 378.4,258.6 378.0,253.8 379.4,252.2 378.9,250.4 378.0,250.2 378.3,247.7 379.7,246.3 379.3,243.9 381.6,238.8 384.3,236.2 384.2,233.4 385.3,232.7 384.6,231.8 385.7,230.4 386.9,230.7 386.9,228.7 405.3,228.7M49.6,76.7 54.4,77.2 56.3,78.7 58.8,78.2 61.5,80.5 63.9,86.0 68.7,86.3 74.7,84.4 78.0,85.7 86.0,84.7 103.7,80.7 120.8,80.8 122.1,82.8 124.1,83.7 125.2,86.3 117.8,101.6 120.4,107.0 119.7,134.5 46.7,134.5 44.3,128.2 45.3,127.1 43.0,124.1 47.5,110.6 49.8,85.3 49.9,79.6 48.4,77.2 49.6,76.7M375.7,162.2 374.9,159.5 376.2,153.7 380.1,149.1 379.5,142.4 385.8,140.5 388.2,137.0 388.4,133.2 383.6,127.6 419.8,127.8 417.9,137.7 414.8,138.6 414.7,168.3 413.5,172.8 415.0,178.1 410.6,184.8 409.7,191.0 408.5,193.3 409.1,195.4 405.2,196.9 405.7,200.0 404.5,200.8 400.0,198.7 398.3,200.8 398.7,202.0 396.2,200.7 394.8,197.9 394.8,193.2 386.8,185.8 386.5,183.3 388.5,176.6 386.2,175.4 384.1,176.6 382.8,171.8 376.7,165.4 375.7,162.2M542.2,159.7 539.2,154.0 538.1,153.7 538.0,152.0 538.9,147.9 543.1,143.1 550.8,147.8 549.5,152.5 548.0,152.8 547.5,154.8 551.1,154.8 551.1,156.7 549.2,165.8 542.7,175.3 539.8,177.7 535.3,169.8 534.4,166.3 535.8,164.0 542.2,159.7M60.0,191.3 60.6,192.3 60.0,193.1 58.3,191.3 58.8,190.7 60.0,191.3M100.0,248.3 100.2,249.7 99.3,250.0 98.8,248.7 100.0,248.3M106.7,257.2 107.0,258.4 105.4,258.7 103.4,254.6 104.5,254.5 106.7,257.2M106.9,249.9 107.4,251.9 105.3,251.8 103.4,248.8 104.8,248.4 106.9,249.9M96.2,241.1 97.0,241.6 96.3,242.7 91.0,242.9 88.7,244.2 87.1,242.6 85.1,242.3 84.2,240.7 86.0,239.9 87.5,241.3 90.9,240.3 96.2,241.1M93.7,252.4 94.7,251.0 96.4,252.4 95.2,253.3 93.7,252.4M143.7,230.4 146.2,235.6 148.5,237.9 145.0,242.6 145.0,246.1 142.8,250.2 143.7,255.1 145.2,255.9 144.1,259.1 119.3,261.7 116.9,260.2 116.2,254.5 114.3,251.3 109.4,247.0 106.5,246.6 104.9,242.9 97.7,241.1 96.7,238.9 94.4,237.4 85.7,236.7 83.3,235.1 83.1,228.2 80.4,225.3 80.7,223.5 70.7,211.7 69.3,203.4 65.5,199.7 63.7,190.6 61.0,188.6 59.2,188.4 58.1,182.9 52.7,176.9 51.1,170.1 51.3,165.6 45.7,157.7 45.2,155.3 48.1,148.4 47.6,143.0 48.6,142.8 47.7,138.7 45.9,137.3 46.9,136.4 46.7,134.5 90.0,134.6 90.3,175.1 129.2,213.2 143.7,228.6 143.7,230.4M484.8,145.0 484.8,152.8 483.6,154.0 481.5,164.9 478.9,168.4 473.4,171.1 471.9,173.7 472.3,175.9 469.1,175.1 467.0,181.6 464.0,182.6 460.7,178.2 458.4,179.9 454.7,178.8 453.2,179.8 451.5,178.1 447.9,177.4 447.0,175.1 445.1,173.4 441.8,173.4 441.9,138.6 455.8,138.1 458.9,135.0 459.3,136.3 463.2,138.8 466.0,138.8 477.5,131.6 484.7,130.1 484.8,145.0M347.3,247.9 349.6,248.1 349.7,269.0 351.2,271.0 354.5,281.1 352.7,288.4 353.0,295.1 350.7,298.4 351.7,301.3 318.3,328.6 317.5,350.4 316.0,351.8 313.2,349.3 308.4,348.9 299.0,343.6 296.2,336.5 294.6,328.3 292.5,326.7 286.9,318.1 282.3,307.0 275.9,299.3 267.3,297.7 263.3,299.3 261.0,306.4 257.6,309.6 255.4,308.4 244.8,300.5 240.9,288.0 236.2,284.4 223.7,270.2 224.4,269.0 254.7,269.0 259.4,261.0 259.8,208.4 288.9,208.4 290.0,230.5 293.2,237.0 297.4,236.7 300.4,239.2 318.0,244.6 324.7,244.5 326.8,246.1 330.5,244.0 336.9,243.7 337.6,242.8 346.0,248.0 347.3,247.9";
+      function center() {
+        map.setView(
+          C,
+          Math.min(
+            8,
+            Math.max(
+              3.5,
+              Math.log2(($("map").clientWidth * 16800) / 256 / 1800),
+            ),
+          ),
+        );
+      }
+      function setup() {
+        if (!window.L) {
+          $("loop").disabled = $("reset").disabled = true;
+          $("radarTime").textContent = "Unavailable";
+          $("map").textContent = "Map library unavailable";
+          return;
+        }
+        map = L.map("map", {
+          zoomSnap: 0.05,
+          scrollWheelZoom: false,
+          minZoom: 3.5,
+          maxZoom: 9,
+          attributionControl: true,
+        });
+        center();
+        map.attributionControl.setPrefix(false);
+        // Same simplified state geometry as the aircraft panel. Paint below radar.
+        const pane = map.createPane("boundaries");
+        pane.style.zIndex = "180";
+        pane.style.pointerEvents = "none";
+        const outlines = STATES.split("M")
+          .filter(Boolean)
+          .map((line) =>
+            line.split(" ").map((pair) => {
+              const [x, y] = pair.split(",").map(Number);
+              return [52 - (y * 29) / 390, x / 10 - 129];
+            }),
+          );
+        L.polyline(outlines, {
+          pane: "boundaries",
+          color: "#52708a",
+          weight: 1.25,
+          opacity: 0.92,
+          interactive: false,
+        }).addTo(map);
+        const towns = [
+          ["Denver", 39.74, -104.99],
+          ["Dallas", 32.78, -96.8],
+          ["Chicago", 41.88, -87.63],
+          ["St. Louis", 38.63, -90.2],
+          ["Minneapolis", 44.98, -93.27],
+          ["Memphis", 35.15, -90.05],
+          ["Omaha", 41.26, -95.94],
+          ["Columbus", 39.96, -83],
+          ["Albuquerque", 35.08, -106.65],
+          ["Atlanta", 33.75, -84.39],
+          ["Salt Lake City", 40.76, -111.89],
+          ["Detroit", 42.33, -83.05],
+          ["Rapid City", 44.08, -103.23],
+          ["Oklahoma City", 35.47, -97.52],
+          ["Little Rock", 34.75, -92.29],
+          ["Des Moines", 41.59, -93.62],
+          ["Indianapolis", 39.77, -86.16],
+          ["Nashville", 36.16, -86.78],
+          ["Amarillo", 35.22, -101.83],
+        ];
+        const labels = L.layerGroup().addTo(map);
+        function cityLabels() {
+          labels.clearLayers();
+          const used = [];
+          for (const [name, lat, lon] of towns) {
+            const xy = map.latLngToLayerPoint([lat, lon]);
+            const width =
+              name.length *
+              parseFloat(getComputedStyle($("map")).fontSize) *
+              0.49;
+            if (
+              xy.distanceTo(map.latLngToLayerPoint(C)) < 90 ||
+              used.some(
+                ([p, w]) =>
+                  Math.abs(xy.x - p.x) < (w + width) / 2 + 8 &&
+                  Math.abs(xy.y - p.y) < 23,
+              )
+            )
+              continue;
+            used.push([xy, width]);
+            L.marker([lat, lon], {
+              interactive: false,
+              keyboard: false,
+              pane: "boundaries",
+              icon: L.divIcon({
+                className: "city",
+                iconSize: [width, 16],
+                html: name,
+              }),
+            }).addTo(labels);
+          }
+        }
+        cityLabels();
+        map.on("zoomend", cityLabels);
+        markers = L.layerGroup().addTo(map);
+        for (const n of [50, 100, 200]) {
+          L.circle(C, {
+            radius: n * 1852,
+            color: "#9bccdf",
+            weight: 1,
+            opacity: 0.58,
+            dashArray: "4 5",
+            fill: false,
+            interactive: false,
+          }).addTo(map);
+          L.marker([C[0] + n / 60, C[1]], {
+            interactive: false,
+            icon: L.divIcon({
+              className: "range",
+              iconSize: [52, 14],
+              html: n === 200 ? n + " NM" : "",
+            }),
+          }).addTo(map);
+        }
+        $("reset").onclick = center;
+        new ResizeObserver(() => map.invalidateSize()).observe($("map"));
+        $("loop").onclick = () => {
+          if (loopTimer) {
+            stop();
+            show(frames.length - 1);
+          } else if (frames.length) {
+            $("loop").textContent = "■ Latest";
+            index = -1;
+            loopTimer = setInterval(
+              () => show((index + 1) % frames.length),
+              1500,
+            );
+          }
+        };
+        radar();
+        setInterval(radar, 300000);
+      }
+      function stop() {
+        clearInterval(loopTimer);
+        loopTimer = null;
+        $("loop").textContent = "▷ Loop";
+      }
+      function show(i) {
+        if (!frames[i]) return;
+        index = i;
+        const frame = frames[i];
+        if (layer) map.removeLayer(layer);
+        let missing = false;
+        $("radarTime").textContent = "Loading " + z(frame.time * 1000);
+        layer = L.tileLayer(
+          "https://tilecache.rainviewer.com" +
+            frame.path +
+            "/256/{z}/{x}/{y}/2/1_1.png",
+          { attribution: "RainViewer", maxNativeZoom: 7, opacity: 0.86 },
+        )
+          .on("tileerror", () => {
+            missing = true;
+            $("radarTime").textContent = "Radar incomplete";
+            $("radarTime").className = "warn";
+          })
+          .on("load", () => {
+            const old =
+              radarError || Date.now() / 1000 - frames.at(-1).time > 1500;
+            $("radarTime").className = missing || old ? "warn" : "";
+            $("radarTime").textContent =
+              (missing
+                ? "Incomplete · "
+                : old
+                  ? "Stale · "
+                  : loopTimer
+                    ? "Replay · "
+                    : "Latest · ") + z(frame.time * 1000);
+          })
+          .addTo(map);
+      }
+      async function radar() {
+        try {
+          const d = await json(
+            "https://api.rainviewer.com/public/weather-maps.json",
+          );
+          const f = d.radar.past
+            .filter(
+              (x) => finite(x.time) && /^\/v2\/radar\/[a-z0-9]+$/i.test(x.path),
+            )
+            .slice(-6);
+          if (!f.length) throw Error();
+          frames = f;
+          radarError = false;
+          show(f.length - 1);
+        } catch {
+          radarError = true;
+          stop();
+          $("radarTime").textContent = "Radar unavailable";
+          $("radarTime").className = "warn";
+          if (layer) map.removeLayer(layer);
+        }
+      }
+      clock();
+      setInterval(clock, 1000);
+      weather();
+      forecast();
+      setInterval(weather, 60000);
+      setInterval(forecast, 300000);
+      setInterval(drawTaf, 60000);
+      daylight();
+      setInterval(daylight, 60000);
+      setup();
+      // Reload the wall only after the public page version changes.
+      const version = "airportwall-v2.0.3";
+      setInterval(async () => {
+        try {
+          const r = await fetch(location.href, { cache: "no-store" });
+          const html = await r.text();
+          if (r.ok && html.includes("airportwall-v") && !html.includes(version))
+            location.reload();
+        } catch {}
+      }, 300000);
+    </script>
+  </body>
 </html>
-

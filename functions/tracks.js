@@ -16,7 +16,7 @@ export async function onRequestGet({ request, waitUntil }) {
       (msg && msg !== "No error")
     )
       throw Error();
-    const types = new Set(["E4", "E6", "B1", "B2", "B52"]);
+    const types = new Set(["E4", "E6"]);
     const matches = ac
       .filter((a) => types.has(a.t))
       .map(({ hex, t, type, lat, lon, track, alt_baro, seen_pos }) => ({
